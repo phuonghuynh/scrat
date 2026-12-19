@@ -8,7 +8,7 @@ The trust source is the active gh login (`gh api user`). The home has one privat
   scrat.toml, scrat.local.toml (git-ignored), .gitignore, an empty knowledge/ folder and the agent files that come with
   scrat (agents/: the skills scrat-docs, scrat-fix-notes and scrat-worklog, yours to change), makes the first commit
   on main, makes the private repo with gh and pushes. The rule "github.com/LOGIN" = "personal" goes into [remotes].
-- No, or no gh login: the same files, a local home only.
+- No, or no gh login: the same files, a local home only. With a gh login, [remotes] still gets the owner rule.
 Enter means yes. With no terminal (an agent), --yes or --no-repo gives the answer: the agent asks the user first.
 It refuses a folder that is not empty.
 """
@@ -90,8 +90,8 @@ def init(folder=None, answer=None, run=subprocess.run, which=shutil.which, ask=i
     folder = Path(folder or repo_map.default_home()).expanduser().resolve()
     if folder.exists() and any(folder.iterdir()):
         raise SystemExit(f"{folder} is not empty. Give a new folder, or run `scrat install` in a notes repo.")
-    login = gh_login(run, which) if answer is not False else None
-    repo, lines = (f"{login}/{REPO_NAME}" if login else None), []
+    login = gh_login(run, which)                    # also for a local home: the rule of the owner's own repos
+    repo, lines = (f"{login}/{REPO_NAME}" if login and answer is not False else None), []
     if repo:
         private = repo_private(repo, run)
         if private is False:
@@ -107,7 +107,7 @@ def init(folder=None, answer=None, run=subprocess.run, which=shutil.which, ask=i
                      f"--private --source {folder} --push.")
     (folder / "knowledge").mkdir(parents=True)
     (folder / "knowledge" / ".gitkeep").write_text("", encoding="utf-8")
-    (folder / "scrat.toml").write_text(shared_text(repo), encoding="utf-8")
+    (folder / "scrat.toml").write_text(shared_text(f"{login}/{REPO_NAME}" if login else None), encoding="utf-8")
     (folder / "scrat.local.toml").write_text(local_text(folder), encoding="utf-8")
     (folder / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
     shutil.copytree(AGENTS, folder / "agents", ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
