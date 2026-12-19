@@ -152,7 +152,7 @@ class WorklogTest(unittest.TestCase):
     def test_an_empty_project_keeps_the_copy(self):
         folder = self.orgs["acme"]
         folder.mkdir()
-        (folder / "2026-12.md").write_text("# acme tasks\n\n## 2026-12-14 Mon\n\n- [ ] acme-infra: Keep me `t-kkkk`\n")
+        (folder / "2026-12.md").write_text("# acme tasks\n\n## 2026-12-14 Mon\n\n- [ ] acme-infra: Keep me `t-kkkk`\n", encoding="utf-8")
         changed, problems, _ = wl.pull(self.worklog(FakeGh()), {"acme": folder}, TODAY)
         self.assertEqual(changed, [])
         self.assertIn("is kept", problems[0])
@@ -161,8 +161,8 @@ class WorklogTest(unittest.TestCase):
     def test_old_month_files_go(self):
         folder = self.orgs["acme"]
         folder.mkdir()
-        (folder / "2026-10.md").write_text("# old\n")
-        (folder / "notes.md").write_text("# not a month file\n")
+        (folder / "2026-10.md").write_text("# old\n", encoding="utf-8")
+        (folder / "notes.md").write_text("# not a month file\n", encoding="utf-8")
         changed, _, _ = wl.pull(self.worklog(FakeGh(complete_nodes())), {"acme": folder}, TODAY)
         self.assertIn(folder / "2026-10.md", changed)
         self.assertFalse((folder / "2026-10.md").exists())
@@ -175,7 +175,7 @@ class WorklogTest(unittest.TestCase):
             "# acme tasks", "", "## 2026-12-10 Thu", "",
             "- [x] acme-infra: Ship it `t-bbbb` done 2026-12-13",
             "- [ ] acme-infra: Board review: A design `t-rrrr`", "", "## 2026-12-14 Mon", "",
-            "- [ ] acme-infra: Renew the certs `t-aaaa`", ""]))
+            "- [ ] acme-infra: Renew the certs `t-aaaa`", ""]), encoding="utf-8")
         gh = FakeGh([node(1, "Renew the certs", Org="acme", Task_ID="t-aaaa")])
         lines = []
         self.assertEqual(wl.migrate(self.worklog(gh), "acme", folder, {}, dry_run=True, log=lines.append), 2)
@@ -225,7 +225,7 @@ class WorklogTest(unittest.TestCase):
         subprocess.run(["git", "-C", str(docs), "remote", "add", "origin", "https://github.com/me/x-docs.git"],
                        check=True)
         (docs / "proposals" / "index.md").write_text(
-            "| [A long design title that the task cuts](./202612010000-long/proposal.md) | 2026-12-01 |\n")
+            "| [A long design title that the task cuts](./202612010000-long/proposal.md) | 2026-12-01 |\n", encoding="utf-8")
         cfg = {"work_root": str(self.root), "docs": {"x-docs": "x/docs"}}
         link = wl.proposal_link(cfg, "x", "Board review: A long design title that…")
         self.assertEqual(link, "https://github.com/me/x-docs/blob/HEAD/proposals/202612010000-long/proposal.md")

@@ -43,17 +43,17 @@ class ReviewsTest(unittest.TestCase):
         (self.app / "docs" / "proposals").mkdir(parents=True)
         git(self.app, "init", "-q")
         git(self.app / "docs", "init", "-q")
-        (self.app / "docs" / "proposals" / "index.md").write_text(BOARD)
+        (self.app / "docs" / "proposals" / "index.md").write_text(BOARD, encoding="utf-8")
         self.cal.mkdir()
         (self.cal / "2026-12.md").write_text(
             "# test tasks, 2026-12\n\n## 2026-12-18 Fri\n\n- [ ] app: Board review: Back up acme-portal: S3 Replication "
             "`t-aaaa`\n\n## 2026-12-19 Sat\n\n- [ ] app: Board review: A very long title that goes on and on about one "
             "small thing, so the task title is cut… `t-bbbb`\n- [ ] app: Board review: An old one that left Live "
             "`t-cccc`\n- [ ] other: Board review: A repo with no board here `t-dddd`\n\n## 2026-12-21 Mon\n\n"
-            "- [x] app: Board review: New and alone `t-eeee` done 2026-12-17\n")
-        (base / "map.toml").write_text(f'[orgs.test]\ncalendar = "{self.cal}"\n')
-        (base / "local.toml").write_text(f'work_root = "{base / "work"}"\ndevice = "test"\n\n[groups]\nw = "test"\n\n'
-                                         '[docs]\n"app-docs" = "w/app/docs"\n')
+            "- [x] app: Board review: New and alone `t-eeee` done 2026-12-17\n", encoding="utf-8")
+        (base / "map.toml").write_text(f'[orgs.test]\ncalendar = "{self.cal.as_posix()}"\n', encoding="utf-8")
+        (base / "local.toml").write_text(f'work_root = "{(base / "work").as_posix()}"\ndevice = "test"\n\n[groups]\nw = "test"\n\n'
+                                         '[docs]\n"app-docs" = "w/app/docs"\n', encoding="utf-8")
         self.env = {**os.environ, "SCRAT_MAP": str(base / "map.toml"),
                     "SCRAT_LOCAL_MAP": str(base / "local.toml"), "SCRAT_NO_PULL": "1"}
         self.old = {k: os.environ.get(k) for k in ("SCRAT_MAP", "SCRAT_LOCAL_MAP")}
@@ -109,7 +109,7 @@ class ReviewsTest(unittest.TestCase):
         line = reviews.start_line(project, {}, [("app-docs", self.app / "docs")])
         self.assertIn("The owner closed 1 review tasks of app whose proposals are still Live (New and alone)", line)
         self.assertIn("Board reviews of app differ from the worklog (1 to move, 1 to close)", line)
-        (self.app / "docs" / "proposals" / "index.md").write_text("# Proposals board\n")
+        (self.app / "docs" / "proposals" / "index.md").write_text("# Proposals board\n", encoding="utf-8")
         self.assertIn("(3 to close)", reviews.start_line(project, {}, [("app-docs", self.app / "docs")]))
 
 
@@ -118,7 +118,7 @@ class ReviewsTest(unittest.TestCase):
         zed.mkdir(parents=True)
         (zed / "index.md").write_text("## Live, with open checks\n\n| Proposal | Live since | Review on | Open |\n"
                                       "| --- | --- | --- | --- |\n| [Z thing](202612051200-z/proposal.md) | 2026-12-14 | "
-                                      "2026-12-21 | x |\n")
+                                      "2026-12-21 | x |\n", encoding="utf-8")
         with open(self.cal / "2026-12.md", "a") as out:
             out.write("- [x] zed: Board review: Z thing `t-zzzz` done 2026-12-17\n")
         cfg = {"work_root": str(self.app.parents[1]), "orgs": {"test": {"calendar": str(self.cal)}},

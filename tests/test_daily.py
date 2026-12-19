@@ -45,9 +45,9 @@ class DailyTest(unittest.TestCase):
         self.app = self.base / "work" / "w" / "app"
         (self.app / "docs" / "proposals").mkdir(parents=True)
         subprocess.run(["git", "-C", str(self.app), "init", "-q"], check=True)
-        (self.app / "docs" / "proposals" / "index.md").write_text(BOARD)
+        (self.app / "docs" / "proposals" / "index.md").write_text(BOARD, encoding="utf-8")
         self.cal.mkdir()
-        (self.cal / "2026-12.md").write_text(CALENDAR)
+        (self.cal / "2026-12.md").write_text(CALENDAR, encoding="utf-8")
         self.cfg = {"work_root": str(self.base / "work"), "orgs": {"test": {"calendar": str(self.cal), "worklog": True}},
                     "docs": {"app-docs": "w/app/docs"}, "groups": {"w": "test"},
                     "worklog": {"repo": "o/worklog", "project": 1}}
@@ -71,7 +71,7 @@ class DailyTest(unittest.TestCase):
         daily.mark("other", TODAY, "skip")
         state = json.loads((self.state / "daily-review.json").read_text())
         self.assertEqual((state["test"]["how"], state["other"]["how"]), ("run", "skip"))
-        (self.state / "daily-review.json").write_text("not json")
+        (self.state / "daily-review.json").write_text("not json", encoding="utf-8")
         self.assertFalse(daily.answered("test", TODAY))                 # a bad file asks again, never fails
 
     def test_items_order_kinds_and_todos(self):
@@ -117,16 +117,16 @@ class DailyTest(unittest.TestCase):
 
     def test_no_ask_when_nothing_is_due(self):
         (self.cal / "2026-12.md").write_text("# test tasks, 2026-12\n\n## 2026-12-24 Thu\n\n- [ ] app: Later `t-ffff`\n\n"
-                                             "## No date\n\n- [ ] app: Some day `t-gggg`\n")
-        (self.app / "docs" / "proposals" / "index.md").write_text("# Proposals board\n")
+                                             "## No date\n\n- [ ] app: Some day `t-gggg`\n", encoding="utf-8")
+        (self.app / "docs" / "proposals" / "index.md").write_text("# Proposals board\n", encoding="utf-8")
         self.assertEqual(daily.start_lines(self.project(), self.cfg, TODAY, "startup", "scrat tasks"), [])
         skip = repo_map.Project(top=self.app, key="k", name="app", org="skip", calendar=None)
         self.assertEqual(daily.start_lines(skip, self.cfg, TODAY, "startup", "scrat tasks"), [])
 
     def test_comments_alone_make_an_ask(self):
         (self.cal / "2026-12.md").write_text("# test tasks, 2026-12\n\n## 2026-12-19 Sat\n\n"
-                                             "- [x] app: Done today `t-eeee` done 2026-12-19\n")
-        (self.app / "docs" / "proposals" / "index.md").write_text("# Proposals board\n")
+                                             "- [x] app: Done today `t-eeee` done 2026-12-19\n", encoding="utf-8")
+        (self.app / "docs" / "proposals" / "index.md").write_text("# Proposals board\n", encoding="utf-8")
         self.assertEqual(daily.start_lines(self.project(), self.cfg, TODAY, "startup", "scrat tasks"), [])
         from scrat import todos
         todos.save_closed(CLOSED[1:2])
@@ -154,9 +154,9 @@ class DailyTest(unittest.TestCase):
         self.assertIn("Nothing is due", daily.table(self.cfg, "test", TODAY, [], [], [], [], "scrat tasks"))
 
     def test_cli_daily_and_skip(self):
-        (self.base / "map.toml").write_text(f'[orgs.test]\ncalendar = "{self.cal}"\n\n[docs]\n"app-docs" = "w/app/docs"\n')
-        (self.base / "local.toml").write_text(f'work_root = "{self.base / "work"}"\ndevice = "test"\n\n'
-                                              '[groups]\nw = "test"\n')
+        (self.base / "map.toml").write_text(f'[orgs.test]\ncalendar = "{self.cal.as_posix()}"\n\n[docs]\n"app-docs" = "w/app/docs"\n', encoding="utf-8")
+        (self.base / "local.toml").write_text(f'work_root = "{(self.base / "work").as_posix()}"\ndevice = "test"\n\n'
+                                              '[groups]\nw = "test"\n', encoding="utf-8")
         env = {**os.environ, "SCRAT_MAP": str(self.base / "map.toml"),
                "SCRAT_LOCAL_MAP": str(self.base / "local.toml"), "SCRAT_STATE_DIR": str(self.state)}
         run = lambda *args: subprocess.run([sys.executable, "-m", "scrat", "tasks", "--calendar", str(self.cal), "--org",

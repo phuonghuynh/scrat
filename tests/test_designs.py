@@ -160,9 +160,9 @@ class StartHookTest(unittest.TestCase):
         git(repo, "init", "-q")
         self.repo = repo
         self.map = self.root / "map.toml"
-        self.map.write_text(f'work_root = "{self.root.as_posix()}"\n\n[docs]\n"app-docs" = "grp/app/docs"\n')
+        self.map.write_text(f'work_root = "{self.root.as_posix()}"\n\n[docs]\n"app-docs" = "grp/app/docs"\n', encoding="utf-8")
         self.local = self.root / "local.toml"
-        self.local.write_text('device = "test"\n')
+        self.local.write_text('device = "test"\n', encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
