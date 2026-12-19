@@ -1,0 +1,37 @@
+<!--
+  Small logs for the ClickHouse server of the context trace (D9 of the memory quality loop, 2026-12-18).
+  Langfuse reads none of the system log tables. With the image defaults, this Mac measured about 265 MB of system
+  log tables and 64 MB of server log in 21 hours: about 9 GB a month with no limit.
+  - Off: the system log tables that grow fast or that nothing reads.
+  - Kept for 3 days: query_log and error_log, to find a slow query or an error.
+  - Server log: level warning, at most 3 files of 100 MB (the default is trace, 10 files of 1000 MB).
+  A table that is off keeps its old rows on disk until somebody drops it.
+  trace/compose.yaml mounts this file into /etc/clickhouse-server/config.d/.
+-->
+<clickhouse>
+    <logger>
+        <level>warning</level>
+        <size>100M</size>
+        <count>3</count>
+    </logger>
+
+    <metric_log remove="1"/>
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <part_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
+    <query_metric_log remove="1"/>
+    <background_schedule_pool_log remove="1"/>
+    <asynchronous_insert_log remove="1"/>
+
+    <query_log>
+        <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+    </query_log>
+    <error_log>
+        <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+    </error_log>
+</clickhouse>

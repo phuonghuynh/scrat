@@ -58,13 +58,18 @@ def kit_drift(cfg, installed=None):
 
 
 def kit_spec(cfg):
-    """The uv source of the pinned kit version, such as git+https://github.com/phuonghuynh/scrat@v0.1.1."""
-    return f"{(cfg.get('kit') or {}).get('source') or SOURCE}@{pinned(cfg)}"
+    """The uv source of the pinned kit version, such as git+https://github.com/phuonghuynh/scrat@v0.2.0. With
+    `[kit] extras`, such as ["quality"], it is `scrat[quality] @ git+...`: a new install keeps the extras."""
+    kit = cfg.get("kit") or {}
+    url = f"{kit.get('source') or SOURCE}@{pinned(cfg)}"
+    extras = [str(e).strip() for e in kit.get("extras") or [] if str(e).strip()]
+    return f"scrat[{','.join(extras)}] @ {url}" if extras else url
 
 
 def kit_command(cfg):
     """The command that installs the pinned kit version, for a person or an agent to run."""
-    return f"uv tool install --force {kit_spec(cfg)}"
+    spec = kit_spec(cfg)
+    return f"uv tool install --force {spec if ' ' not in spec else chr(34) + spec + chr(34)}"
 
 
 def install_kit(cfg, run=subprocess.run, which=shutil.which, windows=WINDOWS):

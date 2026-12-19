@@ -171,6 +171,37 @@ secrets repo and the `[secrets]` table of `scrat.toml`. Read `scrat creds --help
 each value of the table. Never read, print or write a credential value. The user adds a credential in a terminal
 with `scrat creds add`.
 
+### The quality loop and the trace
+
+The search tests, the judge and a self-hosted Langfuse give numbers about the memory. They need the search stack
+of step 5. Do each part only when the user asks for it.
+
+1. Search tests: write `eval/recall-cases.toml` in the notes repo with the user. One `[[case]]` table for each
+   search that an agent makes:
+
+   ```toml
+   [[case]]
+   id = "deploy-steps"                  # lower-case letters, digits and -; never reused
+   request = "how do we deploy the api" # the words of an agent search
+   must = ["acme/deploy.md"]            # note paths under knowledge/ that must be in the top 5
+   good = []                            # notes that are good to find (optional)
+   added = 2026-01-15                   # retired = YYYY-MM-DD when its notes go away
+   ```
+
+   Then `scrat eval --dry-run`. Without `--dry-run`, it adds one row to `eval/results.md`.
+2. The judge: set `channel` in the `[judge]` table of `scrat.toml`. `claude-cli` uses the Claude Code login of
+   the user. `claude-api` needs an Anthropic key (`credential` names it) and the extra: add `extras = ["quality"]` to
+   `[kit]`, then install again with `uv tool install --force "scrat[quality] @ git+https://github.com/phuonghuynh/scrat@vX.Y.Z"`.
+   Tell the user that the judge sends note text to Anthropic. Then `scrat judge candidates`: the user labels each
+   item of `eval/judge-gate.toml` as `ok`, `stale` or `wrong`, and `scrat judge gate` checks the judge.
+3. Langfuse: the user adds a credential with the keys of `scrat trace --help` (`scrat creds add` in a terminal), and
+   you set its name as `credential` in a `[trace]` table of `scrat.toml`. Then
+   `scrat creds run NAME -- scrat trace up` and `scrat creds run NAME -- scrat trace export`. The UI is at
+   http://localhost:3100.
+4. Each week: `scrat creds run NAMES -- scrat quality weekly`, with the names of the judge and Langfuse credentials.
+
+Check: `scrat eval --dry-run` shows recall@5, and `scrat trace ps` lists the Langfuse containers.
+
 ## 8. Done
 
 Run `scrat doctor` and show the result to the user. All checks must pass.

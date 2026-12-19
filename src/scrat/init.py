@@ -27,8 +27,12 @@ compose_project = "scrat-memory"        # the Docker Compose project of the sear
 [judge]
 channel = "off"                         # off, claude-api or claude-cli: off sends no note text to a model
 
+[trace]
+# credential = "NAME"                   # the scrat creds name of the Langfuse keys (scrat trace up)
+
 [kit]
 version = "v{kit_version}"                      # the scrat version of each device: the daily sync installs it
+# extras = ["quality"]                  # the judge channel claude-api needs the Anthropic SDK
 """
 GITIGNORE = "scrat.local.toml\ntasks.local/\n.ignoreme/\n"
 AGENTS = Path(__file__).resolve().parent / "agents"         # the agent files that come with scrat

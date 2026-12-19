@@ -137,6 +137,11 @@ class KitPinTest(unittest.TestCase):
         ds.install_kit(source, run, uv, windows=False)
         self.assertEqual(calls[-1][-1], "git+https://example.com/fork/scrat@v9.9.9")
         self.assertEqual(ds.kit_command(source), "uv tool install --force git+https://example.com/fork/scrat@v9.9.9")
+        extras = {"kit": {"version": "v9.9.9", "extras": ["quality"]}}               # a new install keeps them
+        ds.install_kit(extras, run, uv, windows=False)
+        self.assertEqual(calls[-1][-1], "scrat[quality] @ git+https://github.com/phuonghuynh/scrat@v9.9.9")
+        self.assertEqual(ds.kit_command(extras), 'uv tool install --force '
+                         '"scrat[quality] @ git+https://github.com/phuonghuynh/scrat@v9.9.9"')
         self.assertEqual(ds.install_kit(cfg, run, lambda name: None, windows=False),
                          "kit v9.9.9 failed (no uv command)")
         failed = lambda args, **kwargs: subprocess.CompletedProcess(args, 2, "", "")      # noqa: E731
