@@ -205,6 +205,8 @@ class InitTest(unittest.TestCase):
             self.assertIn("scrat.toml", tracked)
             self.assertIn("agents/claude/skills/fix-flagged-notes/SKILL.md", tracked)
             self.assertIn('# "github.com/your-company"', (folder / "scrat.toml").read_text(encoding="utf-8"))
+            pin = tomllib.loads((folder / "scrat.toml").read_text(encoding="utf-8"))["kit"]["version"]
+            self.assertEqual(pin, "v" + __import__("scrat").__version__)
             self.assertNotIn('"github.com/example-owner"', (folder / "scrat.toml").read_text(encoding="utf-8"))
             with self.assertRaises(SystemExit):
                 init.init(folder)

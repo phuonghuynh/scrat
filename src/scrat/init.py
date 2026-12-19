@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from . import __version__
 from .install import local_text
 
 SHARED = """# scrat config, in git: the same on every device. The folders of one device go to scrat.local.toml.
@@ -25,6 +26,9 @@ compose_project = "scrat-memory"        # the Docker Compose project of the sear
 
 [judge]
 channel = "off"                         # off, claude-api or claude-cli: off sends no note text to a model
+
+[kit]
+version = "v{kit_version}"                      # the scrat version of each device: the daily sync installs it
 """
 GITIGNORE = "scrat.local.toml\ntasks.local/\n.ignoreme/\n"
 AGENTS = Path(__file__).resolve().parent / "agents"         # the agent files that come with scrat
@@ -33,7 +37,7 @@ AGENTS = Path(__file__).resolve().parent / "agents"         # the agent files th
 def shared_text(repo=None):
     """scrat.toml of a new notes repo. A remote key is lower case (repo_map.remote_key)."""
     owner = repo.split("/")[0].lower() if repo else ""
-    return SHARED.format(owner_rule=f'"github.com/{owner}" = "personal"\n' if owner else "")
+    return SHARED.format(owner_rule=f'"github.com/{owner}" = "personal"\n' if owner else "", kit_version=__version__)
 
 
 def init(folder, repo=None, run=subprocess.run, which=shutil.which):

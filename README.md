@@ -42,7 +42,7 @@ macOS, Linux, or Windows with Git Bash. Git, [uv](https://docs.astral.sh/uv/),
 ## Manual setup
 
 ```sh
-uv tool install git+https://github.com/phuonghuynh/scrat@v0.1.0
+uv tool install git+https://github.com/phuonghuynh/scrat@v0.1.1
 scrat init ~/agent-memory --repo YOU/agent-memory   # your notes repo, private on GitHub
 scrat memory up --client claude   # the local search stack and its MCP server
 scrat install --apply             # hooks, agent files and the recall rule

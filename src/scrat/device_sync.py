@@ -6,7 +6,10 @@ once a local day, and never waits. After new commits, a person runs `scrat sync`
    changes nothing; its error goes to the state file.
 2. Apply, in a new process: the scrat hooks when hook_setup.drift() finds drift (the install keeps a backup of
    settings.json), and the agent-file links that are missing or broken (a file that differs is never replaced).
-3. State: <state dir>/setup/sync.json: times, the commits pulled, what was applied, the error.
+3. The kit: when `[kit] version` of scrat.toml names a tag and this device runs another version, it runs
+   `uv tool install --force git+<source>@<tag>`. The new version loads in the next session. Not on Windows: the sync
+   runs from the kit, and Windows cannot replace a running program. There the start hook gives the command to run.
+4. State: <state dir>/setup/sync.json: times, the commits pulled, what was applied, the error.
 The next start hook shows one line from the state (note()), once for each sync.
 Off: `auto_sync = false` in scrat.local.toml, or SCRAT_NO_SYNC. The state dir is SCRAT_STATE_DIR, else
 ~/.claude/state.
@@ -16,11 +19,69 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
+import tomllib
 
 BRANCH = "main"
+SOURCE = "git+https://github.com/phuonghuynh/scrat"
+WINDOWS = os.name == "nt"
+
+
+def load(home):
+    """The merged config of a notes repo (the local file wins). {} when it cannot be read."""
+    from . import repo_map
+    shared, local = repo_map.config_paths(Path(home))
+    try:
+        base = tomllib.loads(shared.read_text(encoding="utf-8")) if shared.is_file() else {}
+        top = tomllib.loads(local.read_text(encoding="utf-8")) if local.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    return repo_map.merge(base, top)
+
+
+def pinned(cfg):
+    """The tag of `[kit] version`, such as v0.1.1, or None."""
+    tag = str((cfg.get("kit") or {}).get("version") or "").strip()
+    return tag or None
+
+
+def kit_drift(cfg, installed=None):
+    """'' when this device runs the pinned kit version (or no version is pinned), else a short text."""
+    from . import __version__
+    tag, installed = pinned(cfg), installed or __version__
+    if not tag or tag.lstrip("v") == installed:
+        return ""
+    return f"kit {installed}, pinned {tag}"
+
+
+def kit_spec(cfg):
+    """The uv source of the pinned kit version, such as git+https://github.com/phuonghuynh/scrat@v0.1.1."""
+    return f"{(cfg.get('kit') or {}).get('source') or SOURCE}@{pinned(cfg)}"
+
+
+def kit_command(cfg):
+    """The command that installs the pinned kit version, for a person or an agent to run."""
+    return f"uv tool install --force {kit_spec(cfg)}"
+
+
+def install_kit(cfg, run=subprocess.run, which=shutil.which, windows=WINDOWS):
+    """Install the pinned kit version with uv. Returns the line for `applied`, or '' when nothing was due. On Windows
+    it installs nothing (see the module text): the line names the command."""
+    if not kit_drift(cfg):
+        return ""
+    tag, uv = pinned(cfg), which("uv")
+    if windows:
+        return f"kit {tag} not installed (Windows: run {kit_command(cfg)})"
+    if not uv:
+        return f"kit {tag} failed (no uv command)"
+    try:
+        out = run([uv, "tool", "install", "--force", kit_spec(cfg)], capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"kit {tag} failed ({type(error).__name__})"
+    return f"kit {tag}" if out.returncode == 0 else f"kit {tag} failed (uv exit {out.returncode})"
 
 
 def state_file():
@@ -132,6 +193,7 @@ def run(home):
         commits = 0
         if before and after and before != after:
             commits = int(git(home, "rev-list", "--count", f"{before}..{after}").stdout.strip() or 0)
+        kit = install_kit(load(home))
         out = subprocess.run(scrat(home, "sync", "--apply-only"), capture_output=True, text=True, timeout=300,
                              cwd=str(home))
         try:
@@ -140,6 +202,7 @@ def run(home):
             applied = []
         if out.returncode != 0:
             applied.append(f"apply failed ({out.returncode})")
+        applied = ([kit] if kit else []) + applied
         write_state(finished=time.time(), commits=commits, applied=applied, error=error)
 
 

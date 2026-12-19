@@ -151,24 +151,31 @@ def log_event(data, project, event, quality=False, **fields):
         out.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def setup_part(local):
-    """The lines about this device: agent files, the last sync, the hooks. Starts the daily sync when it is due."""
+def setup_part(local, cfg):
+    """The lines about this device: agent files, the last sync, the hooks and the kit version. Starts the daily sync
+    when it is due."""
     home, text = repo_map.ROOT, ""
     off = agent_files.drift() if (home / "agents").is_dir() else []
     if off:
         names = ", ".join(f"{kind} {name} ({state})" for kind, name, state in off[:5])
         text += (f"\n\nAgent files not in step with the notes repo: {names}. Run {finish.cli('install')} "
                  "(a preview), then add --apply.")
-    setup = hook_setup.drift(home, repo_map.LOCAL_MAP)
+    kit = device_sync.kit_drift(cfg)
+    by_hand = bool(kit) and device_sync.WINDOWS                     # the sync cannot replace the running kit
+    setup = hook_setup.drift(home, repo_map.LOCAL_MAP) + ([kit] if kit else [])
     synced, syncing = device_sync.note(local), device_sync.start_background(home, local)
     text += f"\n\n{synced}" if synced else ""
-    if setup and device_sync.enabled(local):
-        text += (f"\n\nThis device is not in step with the notes repo ({', '.join(setup)}). The daily sync sets it up "
+    auto = [s for s in setup if not (by_hand and s == kit)]
+    if auto and device_sync.enabled(local):
+        text += (f"\n\nThis device is not in step with the notes repo ({', '.join(auto)}). The daily sync sets it up "
                  f"in the background{'' if syncing else ' at the first session of the next day'}; to do it now, run "
                  f"{finish.cli('sync')}. The new hooks load in the next session.")
-    elif setup:
-        text += (f"\n\nThis device is not in step with the notes repo ({', '.join(setup)}). Tell the owner, and with "
+    elif auto:
+        text += (f"\n\nThis device is not in step with the notes repo ({', '.join(auto)}). Tell the owner, and with "
                  f"approval run {finish.cli('install')} (a preview), then add --apply.")
+    if by_hand:
+        text += (f"\n\nThis device runs {kit}. On Windows the sync cannot replace the running kit: tell the owner, and "
+                 f"with approval run {device_sync.kit_command(cfg)}. The new version loads in the next session.")
     return text, setup, syncing
 
 
@@ -199,7 +206,7 @@ def start(data, today):
     plans, due_designs = (designs.part(project, shared, today) if source != "compact" and project.org != "skip"
                           else ("", 0))
     text += ("\n\n" + plans) if plans else ""
-    device, setup, syncing = setup_part(local)
+    device, setup, syncing = setup_part(local, shared)
     text += device
     print(text)
     log_event(data, project, "start", source=source, notes=hubs,
