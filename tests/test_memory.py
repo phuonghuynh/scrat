@@ -48,11 +48,19 @@ class MemoryTest(unittest.TestCase):
             lines = memory.up(home, {}, "claude", run, which)
             self.assertTrue((home / "knowledge").is_dir())
             self.assertEqual(run.calls[0][-3:], ["up", "-d", "--wait"])
-            self.assertEqual(run.calls[1][-7:], ["exec", "-T", "memory", "basic-memory", "project", "index", "main"])
-            self.assertEqual(run.calls[2], ["/bin/claude", "mcp", "get", "basic-memory"])
-            self.assertEqual(run.calls[3], ["/bin/claude", "mcp", "add", "--scope", "user", "basic-memory", "--",
+            self.assertEqual(run.calls[1][-6:], ["exec", "-T", "memory", "test", "-d", "/notes"])
+            self.assertEqual(run.calls[2][-7:], ["exec", "-T", "memory", "basic-memory", "project", "index", "main"])
+            self.assertEqual(run.calls[3], ["/bin/claude", "mcp", "get", "basic-memory"])
+            self.assertEqual(run.calls[4], ["/bin/claude", "mcp", "add", "--scope", "user", "basic-memory", "--",
                                             "/bin/scrat", "--home", str(home), "memory", "mcp"])
             self.assertEqual(lines[-1], "claude: basic-memory registered")
+
+    def test_up_makes_the_container_again_when_its_notes_folder_is_gone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = FakeRun({"test -d /notes": (1, "")})
+            memory.up(Path(tmp), {}, "none", run, which)
+            self.assertEqual(run.calls[2][-5:], ["up", "-d", "--wait", "--force-recreate", "memory"])
+            self.assertEqual(run.calls[3][-3:], ["project", "index", "main"])
 
     def test_register_keeps_ours_and_refuses_another(self):
         home = Path("/notes/home")
