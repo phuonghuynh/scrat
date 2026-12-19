@@ -1,7 +1,9 @@
-"""Credentials for agents: `scrat creds`. The values are SOPS files in a private secrets repo; the catalog note
-knowledge/secrets/catalog.md holds the references (names, keys, tier, purpose), never a value. The [secrets]
-table of scrat.toml names the secrets repo (repo, path), the catalog, the source and target files, the protected
-file names and the key-store service.
+"""Credentials for agents: `scrat creds`. The values are one SOPS file in the home (`secrets/agents-creds.enc.env`);
+the catalog note knowledge/secrets/catalog.md holds the references (names, keys, tier, purpose), never a value.
+The plain source and the age key file are in a private creds repo, never in the home: a person edits the source
+there, and its workflow (scrat creds workflow) encrypts it into the home. The [secrets] table of scrat.toml names
+the creds repo (repo, path), the catalog, the protected file names and the key-store service; the file names have
+defaults (DEFAULTS below), written only to change them.
 
   scrat creds list                          names, tiers, keys and purpose (no values)
   scrat creds run NAME[,NAME...] -- CMD     CMD gets the keys of each NAME in its environment; output is masked
@@ -13,17 +15,22 @@ file names and the key-store service.
   scrat creds check [--decrypt]           catalog against the files, the recipients and the key; --decrypt
                                            also decrypts each file and counts its keys (prints no value)
   scrat creds add                           a person, in a terminal: add one credential to the plain-text source
-                                           (the `source` file of [secrets]) and the catalog; can push and start
-                                           the encrypt workflow
-  scrat creds key-import --file PATH        owner only: put the age key of PATH into the OS credential store
+                                           of the creds checkout and the catalog; can commit and push it: the
+                                           push starts the encrypt workflow
+  scrat creds workflow [encrypt|check]      print a workflow template: encrypt (the creds repo:
+                                           .github/workflows/encrypt-agent-creds.yml) or check (the home:
+                                           .github/workflows/check-secrets.yml)
+  scrat creds key-import [--file PATH]      owner only: put the age key of PATH (default: the key file of the
+                                           creds checkout) into the OS credential store
   scrat creds key-remove                    owner only: take it out again
   scrat creds key-setup [--remove]          owner only: set the user variable SOPS_AGE_KEY_CMD, so sops in the
                                            owner's own terminals reads the key from the OS credential store
   scrat creds key-cmd                       for sops only (through SOPS_AGE_KEY_CMD): prints the key to a pipe;
                                            refuses in agent sessions and on a screen
 
-The age key comes from the OS credential store (Windows Credential Manager, macOS Keychain), service
-`key_service` of [secrets] (default scrat-sops). Without it, sops uses its own key lookup (SOPS_AGE_KEY_FILE or its default key file).
+The age key, in this order: the OS credential store (Windows Credential Manager, macOS Keychain), service
+`key_service` of [secrets] (default scrat-sops); else the key file of the creds checkout, given to sops by its path
+(SOPS_AGE_KEY_FILE, in the sops process only); else the key lookup of sops (SOPS_AGE_KEY_FILE or its default file).
 The values go to the child process only: never to this script's output, a file or the use log.
 """
 import argparse
@@ -47,6 +54,13 @@ MIN_MASK = 4                      # shorter values (such as a 3-digit customer I
 MASK = b"***"
 AGE_SECRET = re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]+")
 ENC_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=ENC\[")
+DEFAULTS = {"source": "agents-creds.env",            # the plain source, in the creds checkout
+            "key_file": "sops.txt",                  # the age key file, in the creds checkout
+            "workflow": "encrypt-agent-creds.yml",   # the encrypt workflow of the creds repo
+            "store": "secrets",                      # the folder of the encrypted file, in the home
+            "target": "agents-creds.enc.env"}        # the encrypted file, in the store
+OLD_KEYS = {"source_repo": "the creds repo is `repo` now"}
+TEMPLATES = {"encrypt": "encrypt-agent-creds.yml", "check": "check-secrets.yml"}
 
 
 @dataclass
@@ -72,18 +86,46 @@ def keyring_service():
     return settings().get("key_service", "scrat-sops")
 
 
-def paths(need_store=True):
-    """(the secrets checkout, the catalog note, the state folder for the use log). The checkout is None when the
-    config has none and need_store is False."""
-    cfg, _ = repo_map.load_maps()
-    sec = cfg.get("secrets", {})
-    work_root = Path(cfg.get("work_root", Path.home())).expanduser()
-    store = os.environ.get("SCRAT_SECRETS_DIR") or (work_root / sec["path"] if sec.get("path") else None)
-    if store is None and need_store:
-        die("set `path` of [secrets] in scrat.toml: the checkout of your secrets repo, under work_root")
+def option(name):
+    """A file name of [secrets], or its default."""
+    return settings().get(name) or DEFAULTS[name]
+
+
+def paths():
+    """(the store folder in the home, the catalog note, the state folder for the use log)."""
+    sec = settings()
+    store = os.environ.get("SCRAT_SECRETS_DIR") or repo_map.ROOT / option("store")
     catalog = os.environ.get("SCRAT_SECRETS_CATALOG") or repo_map.ROOT / sec.get("catalog", "knowledge/secrets/catalog.md")
     state = Path(os.environ.get("SCRAT_SECRETS_STATE") or Path.home() / ".claude" / "state" / "secrets")
-    return (Path(store) if store else None), Path(catalog), state
+    return Path(store), Path(catalog), state
+
+
+def creds_checkout():
+    """The checkout of the creds repo (`path` of [secrets], under work_root), or None. Only a device where a person
+    edits credentials has it."""
+    if os.environ.get("SCRAT_CREDS_DIR"):
+        return Path(os.environ["SCRAT_CREDS_DIR"])
+    cfg, _ = repo_map.load_maps()
+    path = cfg.get("secrets", {}).get("path")
+    return Path(cfg.get("work_root", Path.home())).expanduser() / path if path else None
+
+
+def key_file():
+    """The age key file of the creds checkout when it is there, else None. The kit gives its path to sops only."""
+    checkout = creds_checkout()
+    path = checkout / option("key_file") if checkout else None
+    return path if path and path.is_file() else None
+
+
+def old_keys():
+    """Problems for [secrets] keys of the old layout (the store in the creds checkout)."""
+    sec = settings()
+    problems = [f"[secrets] {key}: remove it, {why} (SETUP.md, Credentials)" for key, why in OLD_KEYS.items()
+                if key in sec]
+    if any(c in sec.get("source", "") for c in "/\\"):
+        problems.append("[secrets] source: a file name in the creds checkout now, not a path (remove it for the "
+                        f"default {DEFAULTS['source']})")
+    return problems
 
 
 def load_catalog(path):
@@ -145,13 +187,31 @@ def sops_binary():
                                        "macOS: brew install sops)")
 
 
-def decrypt(store, file):
-    """The KEY=value pairs of one file, held in memory only."""
+def key_source():
+    """Where the age key of this device comes from, as one line (no value)."""
+    if keyring_key():
+        return "OS credential store"
+    if key_file():
+        return f"the key file of the creds checkout ({creds_checkout()})"
+    return "SOPS_AGE_KEY_FILE" if os.environ.get("SOPS_AGE_KEY_FILE") else "sops default key file, if any"
+
+
+def sops_env():
+    """The environment of sops, with the age key in the order of the module help."""
     env = {k: v for k, v in os.environ.items() if k != "SOPS_AGE_KEY"}
     key = keyring_key()
     if key:                             # the key from the store only: no key file, no key-cmd (it refuses here)
         env = {k: v for k, v in env.items() if k not in ("SOPS_AGE_KEY_FILE", "SOPS_AGE_KEY_CMD")}
         env["SOPS_AGE_KEY"] = key
+    elif (path := key_file()):          # the path only: sops reads the file, this process never does
+        env = {k: v for k, v in env.items() if k != "SOPS_AGE_KEY_CMD"}
+        env["SOPS_AGE_KEY_FILE"] = str(path)
+    return env
+
+
+def decrypt(store, file):
+    """The KEY=value pairs of one file, held in memory only."""
+    env = sops_env()
     out = subprocess.run([sops_binary(), "decrypt", str(store / file)], env=env, capture_output=True, timeout=120)
     if out.returncode != 0:
         reason = out.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no message"]
@@ -196,7 +256,7 @@ def run(names, command):
     values = {}
     for file, keys in wanted.items():
         if not (store / file).is_file():
-            die(f"{file} is not in {store}. Pull the secrets repo, or run scrat creds check.")
+            die(f"{file} is not in {store}. Pull the home, or run scrat creds check.")
         pairs = decrypt(store, file)
         for key in keys:
             if key not in pairs:
@@ -226,11 +286,19 @@ def run(names, command):
     sys.exit(code)
 
 
+def no_store(store):
+    return (f"no credentials yet: {store} is not there. Make {option('store')}/.sops.yaml in the home with your age "
+            f"public key, then push {option('source')} in the creds repo: its workflow makes {option('target')} "
+            "(SETUP.md, Credentials). Then pull the home.")
+
+
 def list_entries():
-    _, catalog, _ = paths()
+    store, catalog, _ = paths()
     entries, problems = load_catalog(catalog)
     for entry in entries:
         print(f"{entry.name:28} {entry.tier:6} {', '.join(entry.keys)}\n{'':35}{entry.purpose}")
+    if not store.is_dir():
+        print(f"Note: {no_store(store)}")
     if problems:
         print(f"The catalog has {len(problems)} problems: run scrat creds check.")
 
@@ -252,10 +320,10 @@ def day_grants(revoke):
 def check(decrypt_files):
     store, catalog, _ = paths()
     entries, problems = load_catalog(catalog)
+    problems += old_keys()
     notes = []
     if not store.is_dir():
-        repo = settings().get("repo")
-        problems.append(f"no secrets checkout at {store}" + (f" (gh repo clone {repo} {store})" if repo else ""))
+        (problems if entries else notes).append(no_store(store))
     listed = {}
     for entry in entries:
         path = store / entry.file
@@ -275,12 +343,15 @@ def check(decrypt_files):
         if extra:
             notes.append(f"{path.name}: keys with no catalog row: {', '.join(extra)}")
     keys = recipients(store) if store.is_dir() else []
-    source = ("OS credential store" if keyring_key() else
-              "SOPS_AGE_KEY_FILE" if os.environ.get("SOPS_AGE_KEY_FILE") else "sops default key file, if any")
+    checkout = creds_checkout()
+    here = "not on this device" if not (checkout and checkout.is_dir()) else (
+        f"{checkout} (source {'there' if (checkout / option('source')).is_file() else 'missing'}, "
+        f"key file {'there' if key_file() else 'missing'})")
     from . import sops_key
     terminals = "set (key-setup)" if "key-cmd" in (sops_key.user_variable() or "") else "not set"
     print(f"Catalog: {catalog} ({len(entries)} entries)\nStore: {store}\nRecipients: {', '.join(keys) or 'none'}\n"
-          f"Age key on this device: {source}\nsops: {shutil.which('sops') or 'not installed'}\n"
+          f"Creds checkout: {here}\nAge key on this device: {key_source()}\n"
+          f"sops: {shutil.which('sops') or 'not installed'}\n"
           f"sops in your own terminals ({sops_key.VARIABLE}): {terminals}")
     if decrypt_files and store.is_dir() and not problems:
         for path in sorted(store.glob("*.enc.env")):
@@ -294,6 +365,8 @@ def check(decrypt_files):
 
 def key_import(file):
     import keyring
+    file = file or key_file() or die(f"no key file: give --file PATH, or clone the creds repo (`path` of [secrets]) "
+                                     f"with its {option('key_file')}")
     text = Path(file).read_text(encoding="utf-8")
     found = AGE_SECRET.findall(text)
     if len(found) != 1:
@@ -339,15 +412,22 @@ def key_setup(remove):
 
 def add_entry():
     from . import creds_add
-    cfg, _ = repo_map.load_maps()
-    settings = cfg.get("secrets", {})
-    work_root = Path(cfg.get("work_root", Path.home())).expanduser()
-    if not (os.environ.get("SCRAT_SECRETS_SOURCE") or settings.get("source")) or not settings.get("target"):
-        die("set `source` (the plain-text file, under work_root) and `target` (NAME.enc.env) of [secrets] in scrat.toml")
-    source = Path(os.environ.get("SCRAT_SECRETS_SOURCE") or work_root / settings["source"])
-    _, catalog, _ = paths(need_store=False)
+    problems = old_keys()
+    if problems:
+        die("; ".join(problems))
+    checkout = creds_checkout()
+    if not (os.environ.get("SCRAT_SECRETS_SOURCE") or checkout):
+        die("set `repo` and `path` of [secrets] in scrat.toml: the creds repo and its checkout under work_root")
+    source = Path(os.environ.get("SCRAT_SECRETS_SOURCE") or checkout / option("source"))
+    _, catalog, _ = paths()
     entries, _ = load_catalog(catalog)
-    creds_add.add(source, settings["target"], catalog, {e.name for e in entries}, settings)
+    creds_add.add(source, option("target"), catalog, {e.name for e in entries},
+                  {**settings(), "workflow": option("workflow")})
+
+
+def print_template(name):
+    from importlib.resources import files
+    sys.stdout.write(files("scrat").joinpath("templates", TEMPLATES[name]).read_text(encoding="utf-8"))
 
 
 def main(argv):
@@ -368,13 +448,14 @@ def main(argv):
     sub.add_parser("check").add_argument("--decrypt", action="store_true")
     sub.add_parser("grants").add_argument("--revoke", nargs="*", metavar="NAME")
     sub.add_parser("add")
-    sub.add_parser("key-import").add_argument("--file", required=True)
+    sub.add_parser("workflow").add_argument("template", nargs="?", choices=sorted(TEMPLATES), default="encrypt")
+    sub.add_parser("key-import").add_argument("--file")
     sub.add_parser("key-remove")
     sub.add_parser("key-setup").add_argument("--remove", action="store_true")
     sub.add_parser("key-cmd")
     args = parser.parse_args(argv[1:])
     {"list": list_entries, "check": lambda: check(args.decrypt), "grants": lambda: day_grants(args.revoke),
-     "add": add_entry,
+     "add": add_entry, "workflow": lambda: print_template(args.template),
      "key-import": lambda: key_import(args.file), "key-remove": key_remove,
      "key-setup": lambda: key_setup(args.remove), "key-cmd": key_cmd}[args.action]()
 

@@ -1,0 +1,161 @@
+# Encrypt agents-creds.env of this creds repo with SOPS, and push it to the scrat home of the same owner
+# (<owner>/.scrat) as secrets/agents-creds.enc.env. From the scrat kit: `scrat creds workflow encrypt`.
+# It runs on a push to the default branch that changes agents-creds.env, and by hand (Actions > Encrypt agent
+# creds > Run workflow). It encrypts with the age public keys of secrets/.sops.yaml in the home: no private key is
+# on the runner. It checks out only agents-creds.env of this repo, never the key file, and it never prints a value.
+#
+# The push token comes from a GitHub App of the owner account. Install the app on the home repo only, with the
+# repository permission Contents: Read and write. Then set in this repo (Settings > Secrets and variables > Actions):
+#   variable PRIV_ACCESS_CLIENT_ID    the client ID of the app (not a secret)
+#   secret   PRIV_ACCESS_PRIVATE_KEY  a private key of the app (the .pem file)
+name: Encrypt agent creds
+
+on:
+  push:
+    branches: [main]
+    paths: [agents-creds.env]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Encrypt again when agents-creds.env did not change (for example after a .sops.yaml change)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encrypt-agent-creds
+  cancel-in-progress: false
+
+env:
+  SOPS_VERSION: v3.13.3
+  SOURCE: agents-creds.env
+  HOME_REPO: .scrat
+  STORE: secrets
+  TARGET: agents-creds.enc.env
+
+jobs:
+  encrypt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out agents-creds.env only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          sparse-checkout: ${{ env.SOURCE }}
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Check the format of agents-creds.env
+        working-directory: src
+        run: |
+          set -euo pipefail
+          test -s "$SOURCE" || { echo "::error::$SOURCE is missing or empty"; exit 1; }
+          bad=$(grep -nvE '^(#.*|[A-Z][A-Z0-9_]*=.+|)$' "$SOURCE" | cut -d: -f1 | paste -sd, - || true)
+          if [ -n "$bad" ]; then echo "::error::$SOURCE lines not in KEY=value form: $bad"; exit 1; fi
+          twice=$(grep -oE '^[A-Z][A-Z0-9_]*=' "$SOURCE" | sort | uniq -d | tr -d '=' | paste -sd, - || true)
+          if [ -n "$twice" ]; then echo "::error::$SOURCE keys given twice: $twice"; exit 1; fi
+
+      - name: Get a token for the home repo
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PRIV_ACCESS_CLIENT_ID }}
+          private-key: ${{ secrets.PRIV_ACCESS_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ env.HOME_REPO }}
+          permission-contents: write
+
+      - name: Check out the store folder of the home only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/${{ env.HOME_REPO }}
+          token: ${{ steps.app.outputs.token }}
+          path: out
+          fetch-depth: 0              # the history of the store: the trailer Source-Commit
+          filter: blob:none           # blobs of the store folder only
+          sparse-checkout: /${{ env.STORE }}/
+          sparse-checkout-cone-mode: false
+
+      - name: Restore sops from the cache
+        id: sops-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/sops
+          key: sops-${{ env.SOPS_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Download sops and check its checksum
+        if: steps.sops-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          base="https://github.com/getsops/sops/releases/download/${SOPS_VERSION}"
+          file="sops-${SOPS_VERSION}.linux.amd64"
+          curl -fsSL -o "$RUNNER_TEMP/$file" "$base/$file"
+          curl -fsSL -o "$RUNNER_TEMP/checksums.txt" "$base/sops-${SOPS_VERSION}.checksums.txt"
+          (cd "$RUNNER_TEMP" && grep " ${file}\$" checksums.txt | sha256sum -c -)
+          install -D -m 0755 "$RUNNER_TEMP/$file" "$HOME/.local/bin/sops"
+
+      - name: Put sops on the PATH
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Decide whether to encrypt
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          if [ ! -s "out/$STORE/.sops.yaml" ]; then
+            echo "::error::no $STORE/.sops.yaml in the home: make it with your age public key first (scrat SETUP.md, Credentials)"
+            exit 1
+          fi
+          src=$(gh api "repos/${GITHUB_REPOSITORY}/commits?path=${SOURCE}&sha=${GITHUB_SHA}&per_page=1" --jq '.[0].sha')
+          last=$(git -C out log -1 --format='%(trailers:key=Source-Commit,valueonly)' -- "$STORE/$TARGET" | tr -d '[:space:]')
+          enc=$(git -C out log -1 --format=%H -- "$STORE/$TARGET")
+          rules=""
+          if [ -n "$enc" ]; then rules=$(git -C out log --format=%H "${enc}..HEAD" -- "$STORE/.sops.yaml" | head -n 1); fi
+          echo "source=$src" >> "$GITHUB_OUTPUT"
+          if [ "$FORCE" != "true" ] && [ "$src" = "$last" ] && [ -z "$rules" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No change: $STORE/$TARGET already holds commit ${src:0:7}, and $STORE/.sops.yaml has not changed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Encrypt
+        if: steps.plan.outputs.run == 'true'
+        working-directory: out/${{ env.STORE }}
+        run: |
+          set -euo pipefail
+          sops encrypt --filename-override "$TARGET" "$GITHUB_WORKSPACE/src/$SOURCE" > "$RUNNER_TEMP/$TARGET"
+          bad=$(grep -nvE '^(#ENC\[.*\]|[A-Za-z0-9_]+=ENC\[.*\]|sops_[a-z0-9_]+=.*|)$' "$RUNNER_TEMP/$TARGET" | cut -d: -f1 | paste -sd, - || true)
+          if [ -n "$bad" ]; then echo "::error::lines not encrypted: $bad"; exit 1; fi
+          mv "$RUNNER_TEMP/$TARGET" "$TARGET"
+
+      - name: Commit and push to the home
+        if: steps.plan.outputs.run == 'true'
+        working-directory: out
+        env:
+          SRC: ${{ steps.plan.outputs.source }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$STORE/$TARGET"
+          git commit -q -m "$STORE/$TARGET: encrypt $SOURCE of ${GITHUB_REPOSITORY#*/} ${SRC:0:7}" \
+            -m "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          Source-Commit: ${SRC}"
+          branch=$(git rev-parse --abbrev-ref HEAD)
+          for try in 1 2 3; do              # the devices also push to the home: rebase on their commits
+            if git push -q origin "HEAD:$branch"; then
+              echo "Pushed $STORE/$TARGET for commit ${SRC:0:7}." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((try * 5))
+            git pull -q --rebase origin "$branch"
+          done
+          echo "::error::the push to the home failed 3 times"
+          exit 1
