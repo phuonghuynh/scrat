@@ -43,10 +43,25 @@ class RunnerTest(unittest.TestCase):
         plain.unlink()
         (root / "catalog.md").write_text(CATALOG, encoding="utf-8")
         (root / "map.toml").write_text("")
+        self.key = key
         self.env = {**os.environ, "SCRAT_SECRETS_DIR": str(self.store), "SCRAT_SECRETS_CATALOG": str(root / "catalog.md"),
-                    "SCRAT_SECRETS_STATE": str(self.state), "SCRAT_SECRETS_NO_KEYRING": "1",
-                    "SOPS_AGE_KEY_FILE": str(key), "SCRAT_MAP": str(root / "map.toml"),
-                    "SCRAT_LOCAL_MAP": str(root / "map.toml")}
+                    "SCRAT_SECRETS_STATE": str(self.state), "SCRAT_MAP": str(root / "map.toml"),
+                    "SCRAT_LOCAL_MAP": str(root / "map.toml"), "PYTHON_KEYRING_BACKEND": "fake_keyring.FileKeyring",
+                    "PYTHONPATH": os.pathsep.join(filter(None, [str(HERE), os.environ.get("PYTHONPATH")])),
+                    "FAKE_KEYRING_DIR": str(root / "keyring")}
+        self.env.pop("SCRAT_SECRETS_NO_KEYRING", None)
+        self.store_key(key)
+
+    def store_key(self, path=None, text=None):
+        """Put the secret line of a key file (or text) into the test keyring; None takes the entry out."""
+        entry = Path(self.env["FAKE_KEYRING_DIR"]) / "scrat-sops--age-key"
+        if path is None and text is None:
+            entry.unlink(missing_ok=True)
+            return
+        entry.parent.mkdir(exist_ok=True)
+        if path is not None:
+            text = [line for line in path.read_text().splitlines() if line and not line.startswith("#")][0]
+        entry.write_text(text)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -72,7 +87,7 @@ class RunnerTest(unittest.TestCase):
 
     def test_run_gives_only_the_named_keys(self):
         out = self.secrets("run", "t/app", "--", sys.executable, "-c",
-                           "import os; print('ROOT_PASS' in os.environ, 'SOPS_AGE_KEY_FILE' in os.environ)")
+                           "import os; print('ROOT_PASS' in os.environ, any(k.startswith('SOPS_AGE') for k in os.environ))")
         self.assertEqual(out.stdout.strip(), "False False")
 
     def test_run_refuses_owner_tier_and_unknown_names(self):
@@ -111,8 +126,8 @@ class RunnerTest(unittest.TestCase):
         from scrat import sops_key
         helper = Path(self.tmp.name) / "key dir" / "print key.py"           # spaces test the quoting
         helper.parent.mkdir()
-        helper.write_text(f"print(open({self.env['SOPS_AGE_KEY_FILE']!r}).read().strip().splitlines()[-1])\n")
-        env = {k: v for k, v in self.env.items() if k != "SOPS_AGE_KEY_FILE"}
+        helper.write_text(f"print(open({str(self.key)!r}).read().strip().splitlines()[-1])\n")
+        env = dict(self.env)
         env[sops_key.VARIABLE] = f"{sops_key.quote(sys.executable)} {sops_key.quote(helper)}"
         out = subprocess.run(["sops", "decrypt", str(self.store / "t.enc.env")], env=env, capture_output=True,
                              text=True, timeout=60)
@@ -120,6 +135,7 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("APP_USER=tester", out.stdout)
 
     def test_key_cmd_refuses_agents_and_a_missing_key(self):
+        self.store_key()                                                     # key-cmd never prints the test key
         agent = self.secrets("key-cmd")                                      # this test runs in a session or not
         self.env["CLAUDECODE"] = "1"
         out = self.secrets("key-cmd")
@@ -131,28 +147,32 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("no age key", out.stderr)
         self.assertEqual(agent.stdout, "")
 
-    def test_the_key_file_of_the_creds_checkout(self):
-        from scrat import creds
-        checkout = Path(self.tmp.name) / "creds"
-        checkout.mkdir()
-        shutil.move(self.env.pop("SOPS_AGE_KEY_FILE"), checkout / creds.DEFAULTS["key_file"])
-        self.env["SCRAT_CREDS_DIR"] = str(checkout)
-        out = self.secrets("run", "t/app", "--", sys.executable, "-c",
-                           "import os; print(len(os.environ['APP_PASS']), 'SOPS_AGE_KEY_FILE' in os.environ)")
-        self.assertEqual((out.returncode, out.stdout.strip()), (0, f"{len(FAKE)} False"), out.stderr)
+    def test_the_key_comes_from_the_os_store_only(self):
         out = self.secrets("check", "--decrypt")
         self.assertEqual(out.returncode, 0, out.stdout)
-        self.assertIn(f"Age key on this device: the key file of the creds checkout ({checkout})", out.stdout)
-        self.assertIn("source missing, key file there", out.stdout)
-        self.assertIn("Decrypted t.enc.env: 3 keys", out.stdout)
+        self.assertIn("Age key on this device: OS credential store (service scrat-sops)", out.stdout)
+        self.store_key()
+        self.env["SOPS_AGE_KEY_FILE"] = str(self.key)                       # a good key file: never used
+        for text in (None, "   ", "not a key"):
+            if text is not None:
+                self.store_key(text=text)
+            out = self.secrets("run", "t/app", "--", sys.executable, "-c", "print(1)")
+            self.assertEqual((out.returncode, out.stdout), (2, ""), text)
+            self.assertIn("key-import --file PATH", out.stderr)
+            self.assertIn("no age key" if text != "not a key" else "is not an age key", out.stderr)
+        out = self.secrets("check")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("Age key on this device: none", out.stdout)
+        self.assertIn("Problem: the entry of service scrat-sops", out.stdout)
 
     def test_a_wrong_key_fails_without_a_value(self):
         other = Path(self.tmp.name) / "other.txt"
         subprocess.run(["age-keygen", "-o", str(other)], check=True, capture_output=True)
-        self.env["SOPS_AGE_KEY_FILE"] = str(other)
+        self.store_key(other)
         out = self.secrets("run", "t/app", "--", sys.executable, "-c", "print(1)")
         self.assertEqual(out.returncode, 2)
-        self.assertIn("sops could not decrypt t.enc.env", out.stderr)
+        self.assertIn("could not decrypt t.enc.env", out.stderr)
+        self.assertIn("key-import --file PATH", out.stderr)
 
 
 class LayoutTest(unittest.TestCase):
@@ -224,7 +244,7 @@ class LayoutTest(unittest.TestCase):
     def test_key_import_needs_a_key_file(self):
         out = self.secrets("key-import")
         self.assertEqual(out.returncode, 2)
-        self.assertIn("no key file", out.stderr)
+        self.assertIn("--file", out.stderr)
 
     def test_the_workflow_templates(self):
         encrypt = self.secrets("workflow").stdout

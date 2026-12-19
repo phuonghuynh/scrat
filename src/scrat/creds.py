@@ -20,17 +20,17 @@ defaults (DEFAULTS below), written only to change them.
   scrat creds workflow [encrypt|check]      print a workflow template: encrypt (the creds repo:
                                            .github/workflows/encrypt-agent-creds.yml) or check (the home:
                                            .github/workflows/check-secrets.yml)
-  scrat creds key-import [--file PATH]      owner only: put the age key of PATH (default: the key file of the
-                                           creds checkout) into the OS credential store
+  scrat creds key-import --file PATH        owner only: put the age key of PATH into the OS credential store
   scrat creds key-remove                    owner only: take it out again
   scrat creds key-setup [--remove]          owner only: set the user variable SOPS_AGE_KEY_CMD, so sops in the
                                            owner's own terminals reads the key from the OS credential store
   scrat creds key-cmd                       for sops only (through SOPS_AGE_KEY_CMD): prints the key to a pipe;
                                            refuses in agent sessions and on a screen
 
-The age key, in this order: the OS credential store (Windows Credential Manager, macOS Keychain), service
-`key_service` of [secrets] (default scrat-sops); else the key file of the creds checkout, given to sops by its path
-(SOPS_AGE_KEY_FILE, in the sops process only); else the key lookup of sops (SOPS_AGE_KEY_FILE or its default file).
+The age key comes from the OS credential store only (Windows Credential Manager, macOS Keychain), service
+`key_service` of [secrets] (default scrat-sops). No key file and no key lookup of sops: a missing, empty or wrong key
+stops the command with the setup step (key-remove, then key-import). The key file stays out of the home and the
+creds repo.
 The values go to the child process only: never to this script's output, a file or the use log.
 """
 import argparse
@@ -55,7 +55,6 @@ MASK = b"***"
 AGE_SECRET = re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]+")
 ENC_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=ENC\[")
 DEFAULTS = {"source": "agents-creds.env",            # the plain source, in the creds checkout
-            "key_file": "sops.txt",                  # the age key file, in the creds checkout
             "workflow": "encrypt-agent-creds.yml",   # the encrypt workflow of the creds repo
             "store": "secrets",                      # the folder of the encrypted file, in the home
             "target": "agents-creds.enc.env"}        # the encrypted file, in the store
@@ -108,13 +107,6 @@ def creds_checkout():
     cfg, _ = repo_map.load_maps()
     path = cfg.get("secrets", {}).get("path")
     return Path(cfg.get("work_root", Path.home())).expanduser() / path if path else None
-
-
-def key_file():
-    """The age key file of the creds checkout when it is there, else None. The kit gives its path to sops only."""
-    checkout = creds_checkout()
-    path = checkout / option("key_file") if checkout else None
-    return path if path and path.is_file() else None
 
 
 def old_keys():
@@ -180,9 +172,15 @@ def keyring_key():
         return None
     try:
         import keyring
-        return keyring.get_password(keyring_service(), KEYRING_USER)
+        key = keyring.get_password(keyring_service(), KEYRING_USER)
     except Exception:
         return None
+    return key.strip() if key and key.strip() else None
+
+
+def setup_again(reason):
+    return (f"{reason}. The owner sets up the key again in a terminal: scrat creds key-remove, then scrat creds "
+            f"key-import --file PATH (service {keyring_service()}), then scrat creds check --decrypt")
 
 
 def sops_binary():
@@ -190,25 +188,23 @@ def sops_binary():
                                        "macOS: brew install sops)")
 
 
-def key_source():
-    """Where the age key of this device comes from, as one line (no value)."""
-    if keyring_key():
-        return "OS credential store"
-    if key_file():
-        return f"the key file of the creds checkout ({creds_checkout()})"
-    return "SOPS_AGE_KEY_FILE" if os.environ.get("SOPS_AGE_KEY_FILE") else "sops default key file, if any"
+def key_problem():
+    """None when the OS credential store has an age key, else the reason (no value)."""
+    key = keyring_key()
+    if not key:
+        return f"no age key in the OS credential store (service {keyring_service()})"
+    if not AGE_SECRET.fullmatch(key):
+        return f"the entry of service {keyring_service()} in the OS credential store is not an age key"
+    return None
 
 
 def sops_env():
-    """The environment of sops, with the age key in the order of the module help."""
-    env = {k: v for k, v in os.environ.items() if k != "SOPS_AGE_KEY"}
-    key = keyring_key()
-    if key:                             # the key from the store only: no key file, no key-cmd (it refuses here)
-        env = {k: v for k, v in env.items() if k not in ("SOPS_AGE_KEY_FILE", "SOPS_AGE_KEY_CMD")}
-        env["SOPS_AGE_KEY"] = key
-    elif (path := key_file()):          # the path only: sops reads the file, this process never does
-        env = {k: v for k, v in env.items() if k != "SOPS_AGE_KEY_CMD"}
-        env["SOPS_AGE_KEY_FILE"] = str(path)
+    """The environment of sops: the age key of the OS credential store, and no other key source."""
+    problem = key_problem()
+    if problem:
+        die(setup_again(problem))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SOPS_AGE_")}
+    env["SOPS_AGE_KEY"] = keyring_key()
     return env
 
 
@@ -218,7 +214,8 @@ def decrypt(store, file):
     out = subprocess.run([sops_binary(), "decrypt", str(store / file)], env=env, capture_output=True, timeout=120)
     if out.returncode != 0:
         reason = out.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no message"]
-        die(f"sops could not decrypt {file}: {reason[0][:200]}. Run scrat creds check.")
+        die(setup_again(f"the age key of the OS credential store could not decrypt {file} ({reason[0][:200]}): "
+                        "the key changed, or it is not a recipient of .sops.yaml"))
     pairs = {}
     for line in out.stdout.decode("utf-8").splitlines():
         if line and not line.startswith("#") and "=" in line:
@@ -356,12 +353,15 @@ def check(decrypt_files):
     keys = recipients(store) if store.is_dir() else []
     checkout = creds_checkout()
     here = "not on this device" if not (checkout and checkout.is_dir()) else (
-        f"{checkout} (source {'there' if (checkout / option('source')).is_file() else 'missing'}, "
-        f"key file {'there' if key_file() else 'missing'})")
+        f"{checkout} (source {'there' if (checkout / option('source')).is_file() else 'missing'})")
+    problem = key_problem()
+    if problem:
+        (problems if store.is_dir() else notes).append(setup_again(problem))
     from . import sops_key
     terminals = "set (key-setup)" if "key-cmd" in (sops_key.user_variable() or "") else "not set"
     print(f"Catalog: {catalog} ({len(entries)} entries)\nStore: {store}\nRecipients: {', '.join(keys) or 'none'}\n"
-          f"Creds checkout: {here}\nAge key on this device: {key_source()}\n"
+          f"Creds checkout: {here}\nAge key on this device: "
+          f"{'none' if problem else f'OS credential store (service {keyring_service()})'}\n"
           f"sops: {shutil.which('sops') or 'not installed'}\n"
           f"sops in your own terminals ({sops_key.VARIABLE}): {terminals}")
     if decrypt_files and store.is_dir() and not problems:
@@ -376,8 +376,6 @@ def check(decrypt_files):
 
 def key_import(file):
     import keyring
-    file = file or key_file() or die(f"no key file: give --file PATH, or clone the creds repo (`path` of [secrets]) "
-                                     f"with its {option('key_file')}")
     text = Path(file).read_text(encoding="utf-8")
     found = AGE_SECRET.findall(text)
     if len(found) != 1:
@@ -460,7 +458,7 @@ def main(argv):
     sub.add_parser("grants").add_argument("--revoke", nargs="*", metavar="NAME")
     sub.add_parser("add")
     sub.add_parser("workflow").add_argument("template", nargs="?", choices=sorted(TEMPLATES), default="encrypt")
-    sub.add_parser("key-import").add_argument("--file")
+    sub.add_parser("key-import").add_argument("--file", required=True)
     sub.add_parser("key-remove")
     sub.add_parser("key-setup").add_argument("--remove", action="store_true")
     sub.add_parser("key-cmd")

@@ -167,15 +167,18 @@ The layout:
 
 | Where | What |
 | --- | --- |
-| The creds repo (private, such as `<login>/my-creds`) | `agents-creds.env` (the plain `KEY=value` source), the age key file `sops.txt`, the workflow |
+| The creds repo (private, such as `<login>/my-creds`) | `agents-creds.env` (the plain `KEY=value` source) and the workflow |
 | The home `<login>/.scrat` | `secrets/agents-creds.enc.env` (written by the workflow) and `secrets/.sops.yaml` (public keys only) |
 
-The key file never goes into the home. Only a device where the user edits credentials clones the creds repo.
+| Each device | The age key, in the OS credential store: macOS Keychain, Windows Credential Manager or the Secret Service of Linux |
+
+The age key file goes into no repo that the store reaches: not the home, not the creds repo. The user keeps it in a
+safe place, such as a password manager. Only a device where the user edits credentials clones the creds repo.
 
 The user does these steps; you can write the files that hold no secret:
 
 1. `[secrets]` in `scrat.toml`: `repo` (the creds repo), `path` (its checkout under `work_root`), `catalog` and
-   `protect`. The file names have defaults; write them only to change them: `source`, `key_file`, `workflow`,
+   `protect`. The file names have defaults; write them only to change them: `source`, `workflow`,
    `store` (`secrets`) and `target` (`agents-creds.enc.env`).
 2. The home gets `secrets/.sops.yaml` with the age public key of the user (`creation_rules`, `path_regex:
    \.enc\.env$`, `age: age1...`), and `scrat creds workflow check > .github/workflows/check-secrets.yml`.
@@ -185,8 +188,9 @@ The user does these steps; you can write the files that hold no secret:
    client ID of the app) and the secret `PRIV_ACCESS_PRIVATE_KEY` (its private key, the `.pem` file).
 5. The user adds a credential with `scrat creds add` in a terminal, or edits `agents-creds.env` by hand, then
    commits and pushes it. The push starts the workflow, which writes `secrets/agents-creds.enc.env` into the home.
-6. Each device pulls the home. The user puts the age key into the OS credential store with
-   `scrat creds key-import` (no `--file`: the key file of the creds checkout). Then `scrat creds check --decrypt`.
+6. Each device pulls the home. The user puts the age key into the OS credential store once:
+   `scrat creds key-import --file PATH`. Then `scrat creds check --decrypt`. `scrat creds` reads the key from there
+   only: when it is missing, empty or wrong, the command stops and asks for `key-remove` and `key-import` again.
 
 Before a creds repo exists, `scrat creds check` and `list` say "no credentials yet" and the next step.
 
