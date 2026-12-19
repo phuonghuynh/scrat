@@ -187,6 +187,24 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(out.returncode, 1)
         self.assertIn("Problem: no credentials yet", out.stdout)
 
+    def test_a_new_home_has_no_catalog_and_no_problem(self):
+        self.catalog.unlink()
+        out = self.secrets("list")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("Note: no catalog note at", out.stdout)
+        self.assertIn("scrat creds add makes it", out.stdout)
+        self.assertIn("Note: no credentials yet", out.stdout)
+        out = self.secrets("check")
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertIn("Note: no catalog note at", out.stdout)
+        Path(self.env["SCRAT_SECRETS_DIR"]).mkdir(parents=True)              # a store with no catalog: a problem
+        out = self.secrets("check")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("Problem: no catalog note at", out.stdout)
+        out = self.secrets("run", "t/app", "--", sys.executable, "-c", "print(1)")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("no catalog note at", out.stderr)
+
     def test_old_config_keys_are_problems(self):
         self.map.write_text('[secrets]\nsource = "org/keys/plain.env"\nsource_repo = "org/keys"\n', encoding="utf-8")
         out = self.secrets("check")
@@ -397,6 +415,16 @@ class AddTest(unittest.TestCase):
         self.assertLess(text.index("t/root"), text.index("t/grafana"))
         self.assertLess(text.index("t/grafana"), text.index("## Relations"))
         self.assertNotIn(FAKE, text)
+
+    def test_the_first_row_makes_the_catalog_note(self):
+        new = Path(self.tmp.name) / "knowledge" / "secrets" / "catalog.md"
+        self.add.add_catalog_row(new, self.add.catalog_row("t/one", "t.enc.env", ["ONE_PASS"], "agent", "One", ""))
+        text = new.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\ntitle: Credentials catalog\n"))
+        self.assertTrue(text.endswith("| --- | --- | --- | --- | --- | --- | --- |\n| `t/one` | `t.enc.env` | `ONE_PASS` | agent | One | — | — |\n"))
+        from scrat import creds
+        entries, problems = creds.load_catalog(new)
+        self.assertEqual(([e.name for e in entries], problems), (["t/one"], []))
 
     def test_check_entry_refuses_bad_lines(self):
         problems = self.add.check_entry(self.source, "x", [("OLD_USER", "a"), ("bad key", "b"), ("NEW", ""),

@@ -128,10 +128,13 @@ def old_keys():
     return problems
 
 
-def load_catalog(path):
-    """The rows of the Markdown table whose header has Name, File, Keys and Tier. Returns (entries, problems)."""
+def load_catalog(path, required=True):
+    """The rows of the Markdown table whose header has Name, File, Keys and Tier. Returns (entries, problems).
+    With no note: stop, or with required False, no entries."""
     if not path.is_file():
-        die(f"no catalog note at {path}")
+        if not required:
+            return [], []
+        die(f"{no_catalog(path)}. Ask the owner.")
     entries, problems, header = [], [], None
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.startswith("|"):
@@ -286,6 +289,10 @@ def run(names, command):
     sys.exit(code)
 
 
+def no_catalog(catalog):
+    return f"no catalog note at {catalog}: scrat creds add makes it with the first credential (SETUP.md, Credentials)"
+
+
 def no_store(store):
     return (f"no credentials yet: {store} is not there. Make {option('store')}/.sops.yaml in the home with your age "
             f"public key, then push {option('source')} in the creds repo: its workflow makes {option('target')} "
@@ -294,9 +301,11 @@ def no_store(store):
 
 def list_entries():
     store, catalog, _ = paths()
-    entries, problems = load_catalog(catalog)
+    entries, problems = load_catalog(catalog, required=False)
     for entry in entries:
         print(f"{entry.name:28} {entry.tier:6} {', '.join(entry.keys)}\n{'':35}{entry.purpose}")
+    if not catalog.is_file():
+        print(f"Note: {no_catalog(catalog)}")
     if not store.is_dir():
         print(f"Note: {no_store(store)}")
     if problems:
@@ -319,9 +328,11 @@ def day_grants(revoke):
 
 def check(decrypt_files):
     store, catalog, _ = paths()
-    entries, problems = load_catalog(catalog)
+    entries, problems = load_catalog(catalog, required=False)
     problems += old_keys()
     notes = []
+    if not catalog.is_file():
+        (problems if store.is_dir() else notes).append(no_catalog(catalog))
     if not store.is_dir():
         (problems if entries else notes).append(no_store(store))
     listed = {}
@@ -420,7 +431,7 @@ def add_entry():
         die("set `repo` and `path` of [secrets] in scrat.toml: the creds repo and its checkout under work_root")
     source = Path(os.environ.get("SCRAT_SECRETS_SOURCE") or checkout / option("source"))
     _, catalog, _ = paths()
-    entries, _ = load_catalog(catalog)
+    entries, _ = load_catalog(catalog, required=False)
     creds_add.add(source, option("target"), catalog, {e.name for e in entries},
                   {**settings(), "workflow": option("workflow")})
 

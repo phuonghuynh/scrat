@@ -13,6 +13,21 @@ import subprocess
 import sys
 
 KEY_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
+CATALOG_NOTE = """---
+title: Credentials catalog
+type: note
+permalink: secrets/catalog
+tags: [secrets, catalog]
+---
+
+# Credentials catalog
+
+References to the credentials that agents can use. This note holds no values: `scrat creds` reads the table below.
+Agents run `scrat creds run NAME -- COMMAND`; a person adds a credential with `scrat creds add` in a terminal.
+
+| Name | File | Keys | Tier | Purpose | Used by | Rotate by |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
 KEY_LINE = re.compile(r"^([A-Z][A-Z0-9_]*)=")
 
 
@@ -64,7 +79,10 @@ def catalog_row(name, file, keys, tier, purpose, used_by):
 
 
 def add_catalog_row(path, row):
-    """Insert the row after the last row of the table whose header starts with '| Name |'."""
+    """Insert the row after the last row of the table whose header starts with '| Name |'. With no note, make it."""
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(CATALOG_NOTE, encoding="utf-8", newline="\n")
     lines = path.read_text(encoding="utf-8").splitlines()
     header = next((i for i, line in enumerate(lines) if re.match(r"^\|\s*Name\s*\|", line, re.I)), None)
     if header is None:

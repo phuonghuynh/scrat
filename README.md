@@ -44,7 +44,7 @@ macOS, Linux, or Windows with Git Bash. Git, [uv](https://docs.astral.sh/uv/),
 ## Manual setup
 
 ```sh
-uv tool install git+https://github.com/phuonghuynh/scrat@v0.6.0
+uv tool install git+https://github.com/phuonghuynh/scrat@v0.6.1
 scrat init                        # the home ~/.scrat and your private repo .scrat (asks first)
 scrat memory up --client claude   # the local search stack and its MCP server
 scrat install --apply             # hooks, SCRAT_HOME, agent files and the recall rule
