@@ -1,8 +1,9 @@
 """`scrat creds add`: a person adds one credential in a terminal. Standard library only.
 
 It asks for the service, the URL, the user, a hidden password and more hidden keys. It appends a `# heading` and
-`KEY=value` lines to the plain-text source (the `source` file of [secrets]) and a row to the catalog note. It prints
-key names and value lengths only. At the end it can commit and push the source and start the encrypt workflow.
+`KEY=value` lines to the plain-text source of the creds checkout and a row to the catalog note. It prints key names
+and value lengths only. At the end it can commit and push the source: the push starts the encrypt workflow of the
+creds repo, which writes the encrypted file into the home.
 Agents never run it: the PreToolUse guard refuses it, and it needs a terminal for the hidden input.
 """
 import getpass
@@ -95,7 +96,7 @@ def add(source, target, catalog, names, settings):
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("scrat creds add asks questions and reads values without echo: a person runs it in a terminal")
     if not source.parent.is_dir():
-        sys.exit(f"No checkout at {source.parent}. Clone {settings.get('source_repo', 'the source repo')} first.")
+        sys.exit(f"No checkout at {source.parent}. Clone {settings.get('repo', 'the creds repo')} first.")
     print(f"Add a credential to {source}. Values are not shown. Ctrl+C stops with no change.\n")
     heading = ask("Service, such as 'Grafana prod'")
     prefix = ask("Key prefix", key_prefix(heading))
@@ -116,8 +117,7 @@ def add(source, target, catalog, names, settings):
     problems = check_entry(source, heading, pairs)
     if problems:
         sys.exit("No change:\n- " + "\n- ".join(problems))
-    scope = target.split(".")[0]
-    name = ask("Catalog name", f"{scope}/{prefix.lower().replace('_', '-')}")
+    name = ask("Catalog name, such as work/grafana (a scope, then the service)", prefix.lower().replace("_", "-"))
     if name in names:
         sys.exit(f"No change: {name} is already in the catalog.")
     tier = ask("Tier: agent (agents can use it after approval) or owner", "agent")
@@ -133,13 +133,12 @@ def add(source, target, catalog, names, settings):
     append_entry(source, heading, pairs)
     add_catalog_row(catalog, catalog_row(name, target, [k for k, _ in pairs], tier, purpose, used_by))
     print(f"Written: {source.name} (+{len(pairs)} keys) and the catalog row {name}.")
-    repo, workflow = settings.get("source_repo"), settings.get("workflow")
-    print(f"\nNext: commit and push {source.name}, run the workflow {workflow} of {repo}, pull the secrets repo, "
-          "run scrat creds check, and commit the catalog in the notes repo.")
-    if repo and workflow and ask("Commit and push the source and start the workflow now? y/N").lower() == "y":
+    repo, workflow = settings.get("repo"), settings.get("workflow")
+    print(f"\nNext: commit and push {source.name}; the push starts the workflow {workflow} of {repo}. When it ends, "
+          "pull the home, run scrat creds check, and commit the catalog in the notes repo.")
+    if repo and ask("Commit and push the source now? y/N").lower() == "y":
         run(["git", "-C", str(source.parent), "add", source.name])
         run(["git", "-C", str(source.parent), "commit", "-q", "-m", f"{source.name}: add {heading.strip()}"])
         run(["git", "-C", str(source.parent), "push", "-q"])
-        run(["gh", "workflow", "run", workflow, "-R", repo])
-        print(f"Started. Watch it: gh run list -R {repo} --workflow {workflow} --limit 1. Then pull the secrets repo "
+        print(f"Pushed. Watch the workflow: gh run list -R {repo} --workflow {workflow} --limit 1. Then pull the home "
               "and run scrat creds check.")

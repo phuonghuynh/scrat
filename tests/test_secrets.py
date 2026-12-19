@@ -131,6 +131,21 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("no age key", out.stderr)
         self.assertEqual(agent.stdout, "")
 
+    def test_the_key_file_of_the_creds_checkout(self):
+        from scrat import creds
+        checkout = Path(self.tmp.name) / "creds"
+        checkout.mkdir()
+        shutil.move(self.env.pop("SOPS_AGE_KEY_FILE"), checkout / creds.DEFAULTS["key_file"])
+        self.env["SCRAT_CREDS_DIR"] = str(checkout)
+        out = self.secrets("run", "t/app", "--", sys.executable, "-c",
+                           "import os; print(len(os.environ['APP_PASS']), 'SOPS_AGE_KEY_FILE' in os.environ)")
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, f"{len(FAKE)} False"), out.stderr)
+        out = self.secrets("check", "--decrypt")
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertIn(f"Age key on this device: the key file of the creds checkout ({checkout})", out.stdout)
+        self.assertIn("source missing, key file there", out.stdout)
+        self.assertIn("Decrypted t.enc.env: 3 keys", out.stdout)
+
     def test_a_wrong_key_fails_without_a_value(self):
         other = Path(self.tmp.name) / "other.txt"
         subprocess.run(["age-keygen", "-o", str(other)], check=True, capture_output=True)
@@ -138,6 +153,67 @@ class RunnerTest(unittest.TestCase):
         out = self.secrets("run", "t/app", "--", sys.executable, "-c", "print(1)")
         self.assertEqual(out.returncode, 2)
         self.assertIn("sops could not decrypt t.enc.env", out.stderr)
+
+
+class LayoutTest(unittest.TestCase):
+    """The store in the home, the default names, old config keys and the templates; no sops needed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.catalog, self.map = root / "catalog.md", root / "map.toml"
+        self.catalog.write_text(CATALOG.split("| `t/app`")[0], encoding="utf-8")   # the header, no rows
+        self.map.write_text("")
+        self.env = {**os.environ, "SCRAT_SECRETS_DIR": str(root / "home" / "secrets"),
+                    "SCRAT_SECRETS_CATALOG": str(self.catalog), "SCRAT_SECRETS_STATE": str(root / "state"),
+                    "SCRAT_SECRETS_NO_KEYRING": "1", "SCRAT_MAP": str(self.map), "SCRAT_LOCAL_MAP": str(self.map)}
+        self.env.pop("SCRAT_CREDS_DIR", None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def secrets(self, *args):
+        return subprocess.run([sys.executable, "-m", "scrat", "creds", *args], capture_output=True, text=True,
+                              env=self.env, timeout=60)
+
+    def test_a_new_home_has_no_store_and_no_problem(self):
+        out = self.secrets("check")
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertIn("Note: no credentials yet", out.stdout)
+        self.assertIn("Creds checkout: not on this device", out.stdout)
+        self.assertIn("no credentials yet", self.secrets("list").stdout)
+        self.catalog.write_text(CATALOG, encoding="utf-8")                    # rows, but no store: a problem
+        out = self.secrets("check")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("Problem: no credentials yet", out.stdout)
+
+    def test_old_config_keys_are_problems(self):
+        self.map.write_text('[secrets]\nsource = "org/keys/plain.env"\nsource_repo = "org/keys"\n', encoding="utf-8")
+        out = self.secrets("check")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("[secrets] source_repo: remove it", out.stdout)
+        self.assertIn("[secrets] source: a file name in the creds checkout now", out.stdout)
+
+    def test_the_default_names_and_the_store_in_the_home(self):
+        from unittest import mock
+        from scrat import creds, repo_map
+        with mock.patch.object(creds, "settings", return_value={"target": "x.enc.env"}), \
+                mock.patch.dict(os.environ, {"SCRAT_SECRETS_DIR": ""}):
+            self.assertEqual(creds.option("target"), "x.enc.env")
+            self.assertEqual(creds.option("store"), "secrets")
+            self.assertEqual(creds.paths()[0], repo_map.ROOT / "secrets")
+
+    def test_key_import_needs_a_key_file(self):
+        out = self.secrets("key-import")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("no key file", out.stderr)
+
+    def test_the_workflow_templates(self):
+        encrypt = self.secrets("workflow").stdout
+        self.assertIn("name: Encrypt agent creds", encrypt)
+        self.assertIn("secrets.PRIV_ACCESS_PRIVATE_KEY", encrypt)
+        self.assertIn("permission-contents: write", encrypt)
+        self.assertIn("name: Check secrets", self.secrets("workflow", "check").stdout)
 
 
 class GuardTest(unittest.TestCase):
@@ -334,13 +410,13 @@ class AddTest(unittest.TestCase):
         class Tty(io.StringIO):
             def isatty(self):
                 return True
-        answers = ["Grafana prod", "", "http://h:3000", "admin", "api token", "", "", "", "Grafana login", "",
-                   "y", "n"]
+        answers = ["Grafana prod", "", "http://h:3000", "admin", "api token", "", "t/grafana-prod", "", "Grafana login",
+                   "", "y", "n"]
         hidden = [FAKE, FAKE, "tok-123456"]
         screen = Tty()
         with mock.patch("sys.stdin", Tty()), mock.patch("sys.stdout", screen), \
                 mock.patch("builtins.input", side_effect=answers), mock.patch("getpass.getpass", side_effect=hidden):
-            self.add.add(self.source, "t.enc.env", self.catalog, {"t/app"}, {"source_repo": "o/r", "workflow": "w.yml"})
+            self.add.add(self.source, "t.enc.env", self.catalog, {"t/app"}, {"repo": "o/r", "workflow": "w.yml"})
         self.assertNotIn(FAKE, screen.getvalue())
         self.assertIn(f"GRAFANA_PROD_PASS=<{len(FAKE)} characters>", screen.getvalue())
         self.assertTrue(self.source.read_text(encoding="utf-8").endswith(

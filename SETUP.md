@@ -160,9 +160,35 @@ Check: `scrat tasks pull` ends with no error, and `scrat tasks list` works.
 ### Credentials for agents
 
 `scrat creds run NAME -- CMD` gives the keys of a credential to one command. It needs `sops`, `age`, a private
-secrets repo and the `[secrets]` table of `scrat.toml`. Read `scrat creds --help` with the user, and ask the user for
-each value of the table. Never read, print or write a credential value. The user adds a credential in a terminal
-with `scrat creds add`.
+creds repo and the `[secrets]` table of `scrat.toml`. Read `scrat creds --help` with the user. Never read, print or
+write a credential value, and never read or copy the key file.
+
+The layout:
+
+| Where | What |
+| --- | --- |
+| The creds repo (private, such as `<login>/my-creds`) | `agents-creds.env` (the plain `KEY=value` source), the age key file `sops.txt`, the workflow |
+| The home `<login>/.scrat` | `secrets/agents-creds.enc.env` (written by the workflow) and `secrets/.sops.yaml` (public keys only) |
+
+The key file never goes into the home. Only a device where the user edits credentials clones the creds repo.
+
+The user does these steps; you can write the files that hold no secret:
+
+1. `[secrets]` in `scrat.toml`: `repo` (the creds repo), `path` (its checkout under `work_root`), `catalog` and
+   `protect`. The file names have defaults; write them only to change them: `source`, `key_file`, `workflow`,
+   `store` (`secrets`) and `target` (`agents-creds.enc.env`).
+2. The home gets `secrets/.sops.yaml` with the age public key of the user (`creation_rules`, `path_regex:
+   \.enc\.env$`, `age: age1...`), and `scrat creds workflow check > .github/workflows/check-secrets.yml`.
+3. The creds repo gets `scrat creds workflow > .github/workflows/encrypt-agent-creds.yml`.
+4. A GitHub App of the user gives the workflow its push token. The user installs it on the home repo only, with the
+   repository permission Contents: Read and write. In the creds repo: the variable `PRIV_ACCESS_CLIENT_ID` (the
+   client ID of the app) and the secret `PRIV_ACCESS_PRIVATE_KEY` (its private key, the `.pem` file).
+5. The user adds a credential with `scrat creds add` in a terminal, or edits `agents-creds.env` by hand, then
+   commits and pushes it. The push starts the workflow, which writes `secrets/agents-creds.enc.env` into the home.
+6. Each device pulls the home. The user puts the age key into the OS credential store with
+   `scrat creds key-import` (no `--file`: the key file of the creds checkout). Then `scrat creds check --decrypt`.
+
+Before a creds repo exists, `scrat creds check` and `list` say "no credentials yet" and the next step.
 
 ### The quality loop and the trace
 
