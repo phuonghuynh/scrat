@@ -14,3 +14,4 @@ One row for each run of a benchmark: see README.md.
 | Date | Kit | Machine | Sessions | Checks | Correct | Missed stops | False stops | Hook median / p95 | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-19 15:28 | 0.0.1 d465deb+local | Darwin arm64 | 15 | 39 | 39/39 | 0 | 0 | 79.6 / 147.0 ms | first run: sessions and calls written before the run |
+| 2026-12-19 15:35 | 0.0.1 385d289 | Darwin arm64 | 15 | 39 | 39/39 | 0 | 0 | 83.5 / 157.0 ms | the commit that adds the benchmark |

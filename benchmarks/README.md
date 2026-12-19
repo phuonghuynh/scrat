@@ -10,12 +10,12 @@ Measured on one machine, with tests that you can run again. Not a leaderboard cl
 | --- | --- | --- |
 | Note search | Does `bm_search` put the right note in the top 5, for a request that an agent writes? 20 cases on 33 notes of a made-up shop | recall@5 0.95, MRR 0.754 |
 | Hook behavior | Do the hooks stop the agent when they must, and only then? 15 test sessions and 22 tool calls | 39 of 39 correct: 0 missed stops, 0 false stops |
-| Hook time | One hook process, as Claude Code starts it | median 80 ms, p95 147 ms |
+| Hook time | One hook process, as Claude Code starts it | median 84 ms, p95 157 ms |
 
 Weak points that we measured:
 
 - A short name: a search for "payment provider API key" does not find the note that says "PSP keys".
-- The start hook takes 142 ms (median), more than our goal of 100 ms.
+- The start hook takes 151 ms (median), more than our goal of 100 ms.
 
 What we cannot claim:
 
