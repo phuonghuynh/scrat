@@ -1,6 +1,6 @@
 """Design date reminders for the start hook. Standard library only.
 
-The docs-lifecycle rule "Decide the build date of an old design": from the 14th of each month, list the designs
+The scrat-docs rule "Decide the build date of an old design": from the 14th of each month, list the designs
 ("Designs, not built" of each docs board) that are 1 month old or more by their folder date and have no "Build on"
 date after today. Designs that are 3 months old and not planned for the next 3 months are on-hold candidates.
 It reads files only: no git, no network. A board that it cannot read is skipped.
@@ -17,7 +17,7 @@ HOLD_MONTHS = 3
 LIMIT = 900              # characters of the block
 TITLES = 8               # titles of this repo's board at most
 TITLE_LIMIT = 60
-RULE = 'docs-lifecycle: "Decide the build date of an old design"'
+RULE = 'scrat-docs: "Decide the build date of an old design"'
 OFFER = ("Offer them to the owner in one line: decide or shift \"Build on\", put on hold, or ignore. "
          "Change nothing without the owner's answer.")
 DECEMBER = "December: the yearly check of the on-hold issues is due. Ask the owner before you run gh issue list."

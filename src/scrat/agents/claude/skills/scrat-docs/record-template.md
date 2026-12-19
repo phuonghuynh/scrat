@@ -3,7 +3,7 @@
 Status: Accepted YYYY-MM-DD. Area: architecture. Source: proposal `yyyymmddhhmm-name`, D3.
 
 <!--
-Decision record template (docs-lifecycle skill, "Decision records"). Delete this comment in a real record.
+Decision record template (scrat-docs skill, "Decision records"). Delete this comment in a real record.
 - File: explanation/<area>/NNNN-short-name.md. Area: architecture, technical, ui or security.
 - NNNN: the next free number of the docs repo. One sequence for all areas of the repo.
 - 60 lines or less. One decision for each record.

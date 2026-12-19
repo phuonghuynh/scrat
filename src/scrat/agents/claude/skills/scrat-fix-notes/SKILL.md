@@ -1,12 +1,12 @@
 ---
-name: fix-flagged-notes
+name: scrat-fix-notes
 description: Fix the memory notes that the recall report flags (Fix first list), at most 5 a round, and record each fix and the owner's decision. Use when the owner asks to fix flagged notes, or in the weekly quality round. Do not use for docs pages, new notes or notes that nothing flagged.
 ---
 
 # Fix flagged notes
 
-This skill comes with scrat. An agent session fixes the notes; the owner reviews each diff. Run the commands from
-the notes repo folder (or add `--home <notes repo>` after `scrat`).
+This skill comes with scrat. An agent session fixes the notes; the owner reviews each diff. `scrat install` sets
+`SCRAT_HOME`, so the `scrat` commands find the notes repo from any folder.
 
 ## Rules
 - Fix at most 5 notes in one round. Start with the notes that have a `wrong` verdict, then `stale`, then a

@@ -12,10 +12,10 @@ OLD = re.compile(r"uv run --script|tasks\.py|agent_hook\.py|manage\.py|check-lin
 class SkillTest(unittest.TestCase):
     def test_skills_name_their_folder_and_use_scrat_commands(self):
         skills = sorted((init.AGENTS / "claude" / "skills").glob("*/SKILL.md"))
-        self.assertEqual([s.parent.name for s in skills], ["docs-lifecycle", "fix-flagged-notes"])
+        self.assertEqual([s.parent.name for s in skills], ["scrat-docs", "scrat-fix-notes", "scrat-worklog"])
         for skill in skills:
             text = skill.read_text(encoding="utf-8")
-            head = re.match(r"---\nname: ([\w-]+)\ndescription: .+\n---\n", text)
+            head = re.match(r"---\nname: ([\w-]+)\ndescription: .+\n(?:[\w-]+: .+\n)*---\n", text)
             self.assertIsNotNone(head, skill)
             self.assertEqual(head.group(1), skill.parent.name)
             self.assertIsNone(OLD.search(text), f"{skill}: {OLD.search(text)}")

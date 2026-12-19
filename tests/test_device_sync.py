@@ -107,7 +107,7 @@ class ApplyTest(Env):
         local.write_text("")
         with mock.patch.object(hook_setup, "ready", return_value=True):
             first = device_sync.apply(home, local)
-            self.assertEqual(first, ["hooks", "1 agent files"])
+            self.assertEqual(first, ["hooks and SCRAT_HOME", "1 agent files"])
             settings = json.loads((self.base / "claude" / "settings.json").read_text())
             self.assertIn("SessionStart", settings["hooks"])
             self.assertEqual(device_sync.apply(home, local), [])                            # in step now

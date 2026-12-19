@@ -84,7 +84,7 @@ class HookTest(unittest.TestCase):
         self.assertIn("- today app: Ship it `t-aaaa`", out)
         self.assertIn("Daily review of the org acme", out)
         self.assertIn(f'scrat --home "{self.home.as_posix()}" tasks log|add|done|move|list', out)
-        self.assertIn("This device is not in step with the notes repo (hooks)", out)    # no hooks in a temp config
+        self.assertIn("This device is not in step with the notes repo (hooks, SCRAT_HOME)", out)    # no hooks in a temp config
         self.assertLessEqual(len(out), 2000 + 1000 + 1500)
         pre = self.hook("precompact", {"cwd": str(self.repo), "trigger": "manual"})
         self.assertIn(f"{INDEX}, {NOTE}.", pre)
@@ -104,11 +104,11 @@ class HookTest(unittest.TestCase):
             out.write('\n[kit]\nversion = "v9.9.9"\n')
         out = self.hook("start", {"cwd": str(self.repo), "source": "startup", "session_id": "s1"})
         if os.name == "nt":                                 # the sync cannot replace the running kit
-            self.assertIn("not in step with the notes repo (hooks)", out)
+            self.assertIn("not in step with the notes repo (hooks, SCRAT_HOME)", out)
             self.assertIn(f"This device runs kit {__version__}, pinned v9.9.9. On Windows", out)
             self.assertIn("run uv tool install --force git+https://github.com/phuonghuynh/scrat@v9.9.9.", out)
         else:
-            self.assertIn(f"not in step with the notes repo (hooks, kit {__version__}, pinned v9.9.9)", out)
+            self.assertIn(f"not in step with the notes repo (hooks, SCRAT_HOME, kit {__version__}, pinned v9.9.9)", out)
             self.assertNotIn("On Windows", out)
 
     def test_compact_start_gives_the_full_summary_and_a_reminder(self):

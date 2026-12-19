@@ -1,4 +1,5 @@
-"""The agent files: skills, subagents and global rules, kept in agents/ of the notes repo and installed for the user.
+"""The agent files: skills, subagents, slash commands (commands/*.md) and global rules, kept in agents/ of the notes
+repo and installed for the user.
 
 macOS and Linux get symlinks, Windows gets directory junctions for skills and copies for files. CLAUDE.md gets one
 import line. A file in the way is backed up in <claude home>/scrat-backup/<time>/, never next to it: a backup folder
@@ -34,6 +35,8 @@ def items(agents=None):
         out.append(("skill", skill, home / "skills" / skill.name, "junction" if WINDOWS else "symlink"))
     for sub in sorted((agents / "claude" / "agents").glob("*.md")):
         out.append(("subagent", sub, home / "agents" / sub.name, "copy" if WINDOWS else "symlink"))
+    for alias in sorted((agents / "claude" / "commands").glob("*.md")):       # your slash commands
+        out.append(("command", alias, home / "commands" / alias.name, "copy" if WINDOWS else "symlink"))
     rules = agents / "claude" / "CLAUDE.md"
     if rules.is_file():
         out.append(("rules", rules, home / "CLAUDE.md", "import"))
@@ -177,7 +180,9 @@ def import_home(apply=False, agents=None):
         if skill.name in ("synced", ".trash") or not (skill / "SKILL.md").is_file():
             continue
         pairs.append((skill, agents / "claude" / "skills" / skill.name))
-    pairs += [(f, agents / "claude" / "agents" / f.name) for f in sorted((home / "agents").glob("*.md")) if not f.is_symlink()]
+    for kind in ("agents", "commands"):
+        pairs += [(f, agents / "claude" / kind / f.name) for f in sorted((home / kind).glob("*.md"))
+                  if not f.is_symlink()]
     rules = home / "CLAUDE.md"
     if rules.is_file() and not any(m in rules.read_text(encoding="utf-8") for m in MARKS):
         pairs.append((rules, agents / "claude" / "CLAUDE.md"))

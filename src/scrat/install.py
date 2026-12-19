@@ -1,7 +1,8 @@
 """`scrat install`: the hooks, the agent files and the recall rule of scrat on this device, and its local config.
 
 Without --apply it shows the plan and changes nothing. With --apply:
-- settings.json of Claude Code gets the scrat hooks. Other hooks stay. A backup comes first: settings.json.scrat.bak.
+- settings.json of Claude Code gets the scrat hooks, and SCRAT_HOME in its `env` (the notes repo for each command of
+  the agent). Other hooks and keys stay. A backup comes first: settings.json.scrat.bak.
 - The agent files of agents/ in the notes repo get their links. A file that differs changes only with --replace,
   after a backup.
 - The recall rule goes into the global rules: agents/ of the notes repo when it has them, else the files of the user
@@ -60,7 +61,18 @@ def hook_changes(home, add=True):
         return [f"hook {verb:<8}{e}{' (in the background)' if a else ''}: {c}"
                 for e, _, c, a in sorted(hooks, key=str)]
     lines = line("keep", old & new) + line("remove", old - new) + line("add", new - old)
-    return path, {**settings, "hooks": after}, lines
+    env = settings.get("env") or {}
+    env_after = hook_setup.planned_env(env, home, add)
+    key, before, value = hook_setup.ENV_KEY, env.get(hook_setup.ENV_KEY), env_after.get(hook_setup.ENV_KEY)
+    if before == value:
+        lines += [f"env keep    {key}={value}"] if value else []
+    else:
+        verb = "add" if before is None else "change" if value else "remove"
+        lines.append(f"env {verb:<8}{key}" + (f"={value}" if value else ""))
+    new = {**settings, "hooks": after, "env": env_after}
+    if not env_after:
+        new.pop("env")
+    return path, new, lines
 
 
 def write_hooks(home):
@@ -95,7 +107,7 @@ def run(home, local_map, apply=False, replace=False, remove=False, import_home=F
     if remove or hook_setup.ready():
         path, settings, changes = hook_changes(home, add=not remove)
         lines += [f"Settings: {path}", *changes]
-        if apply and changes and any(not c.startswith("hook keep") for c in changes):
+        if apply and changes and any(not c.startswith(("hook keep", "env keep")) for c in changes):
             write_settings(path, settings)
     else:
         lines.append("hooks: this version of scrat has no `hook` command yet, so it writes no hooks")

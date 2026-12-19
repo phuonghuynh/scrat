@@ -12,14 +12,14 @@ also stop the agent before it reads a secret file, or ends a task with no log.
 
 | You get | How it works |
 | --- | --- |
-| Memory across sessions and devices | Markdown notes in your private git repo. [Basic Memory](https://github.com/basicmachines-co/basic-memory) indexes them in a local Docker container (PostgreSQL 16 + pgvector). The agent uses the MCP tools `bm_search`, `bm_read` and `bm_write` |
+| Memory across sessions and devices | Markdown notes in your private git repo. [Basic Memory](https://github.com/basicmachines-co/basic-memory) indexes them in a local Docker container (PostgreSQL 16 + pgvector). The agent uses the MCP tools `bm_search`, `bm_read` and `bm_write`. `scrat publish` pushes the notes and logs to your private repo |
 | The right context, with no prompt | A `SessionStart` hook adds the notes of the current repo: its index note, design notes, due tasks and open decisions. A `PreCompact` hook keeps decisions, note paths and task IDs in the compact summary |
 | No lost work | A `Stop` hook blocks the end of a turn when files changed and no task log exists |
 | Secrets stay out of the chat | A `PreToolUse` guard denies reads of protected files and SSH commands to the hosts that you list. It is a second net, not a security boundary |
 | Keys for one command only | `scrat creds run NAME -- CMD`: a SOPS + age store in git. The keys go only to the environment of `CMD`, and its output shows them as `***`. You approve each run, or one name for the day |
 | One setup on each device | The first session of the day pulls the notes repo and installs the hooks, skills and `CLAUDE.md` again (symlink, junction or copy). Tested on macOS and Windows |
-| Tasks with a history | A worklog on a GitHub Project: `scrat tasks log`, `add`, `done`. The agent reads a Markdown copy |
-| Notes that stay true | `scrat freshness` finds notes whose links, code paths or dates no longer match the code and docs. The agent marks each note that it read as ok, stale or wrong; `scrat recall-report` lists the notes to fix first. `scrat eval` runs your search tests (recall@5, MRR), and `scrat judge` checks the agents' verdicts with a second model, off until you choose a channel |
+| Tasks with a history | A worklog on a GitHub Project: `scrat tasks log`, `add`, `done`. The agent reads a Markdown copy. `/scrat-worklog` reviews the due work of the org and does the items that you pick |
+| Notes that stay true | `scrat freshness` finds notes whose links, code paths or dates no longer match the code and docs. The agent marks each note that it read as ok, stale or wrong; `scrat recall-report` lists the notes to fix first. `scrat eval` runs your search tests (recall@5, MRR), and `scrat judge` checks the agents' verdicts with a second model, off until `scrat judge setup` turns it on. The skills `/scrat-docs` and `/scrat-fix-notes` keep the docs and the notes in shape |
 | A trace that you can browse | `scrat trace up` starts a self-hosted [Langfuse](https://langfuse.com/) on this machine (Docker). `scrat trace export` sends it the sessions of the recall log: paths, versions and scores, no note text. `scrat quality weekly` runs all the checks once a week |
 
 scrat has no server and no telemetry. Logs keep paths, versions and counts, never prompt text.
@@ -43,10 +43,10 @@ macOS, Linux, or Windows with Git Bash. Git, [uv](https://docs.astral.sh/uv/),
 ## Manual setup
 
 ```sh
-uv tool install git+https://github.com/phuonghuynh/scrat@v0.2.0
+uv tool install git+https://github.com/phuonghuynh/scrat@v0.3.0
 scrat init ~/agent-memory --repo YOU/agent-memory   # your notes repo, private on GitHub
 scrat memory up --client claude   # the local search stack and its MCP server
-scrat install --apply             # hooks, agent files and the recall rule
+scrat install --apply             # hooks, SCRAT_HOME, agent files and the recall rule
 scrat doctor                      # checks each part
 ```
 
