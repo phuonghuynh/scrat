@@ -108,7 +108,8 @@ class RunTest(unittest.TestCase):
             self.assertIn("| test |", results.read_text(encoding="utf-8"))
         self.assertTrue(all("-p" in c and c[c.index("-p") + 1] == "scrat-bench" for c in calls))
         steps = [c[c.index("scrat-bench") + 1:] for c in calls]
-        self.assertEqual([s[:2] for s in steps], [["up", "-d"], ["exec", "-T"], ["exec", "-T"], ["down", "-v"]])
+        self.assertEqual([s[:2] for s in steps], [["up", "-d"], ["exec", "-T"], ["exec", "-T"], ["exec", "-T"],
+                                                  ["down", "-v"]])          # up, the /notes check, index, search
         self.assertFalse(homes[0].exists())                      # the temp folder is gone
 
     def test_a_failed_search_still_removes_the_stack(self):
