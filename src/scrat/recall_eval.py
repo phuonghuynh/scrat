@@ -101,7 +101,7 @@ def script(cases):
 
 def search(exec_cmd, cases):
     """The runner's answer: {basic_memory, first_ms, cases: [{id, paths, ms}]}."""
-    done = subprocess.run(exec_cmd, input=script(cases), capture_output=True, text=True, cwd=ROOT)
+    done = subprocess.run(exec_cmd, input=script(cases), capture_output=True, text=True, encoding="utf-8")
     line = next((x for x in reversed(done.stdout.splitlines()) if x.startswith(MARK)), None)
     if done.returncode or not line:
         tail = "\n".join((done.stderr or done.stdout).strip().splitlines()[-6:])
