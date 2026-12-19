@@ -22,7 +22,7 @@ HOOK_EVENTS = {                                      # event: [(sub-command, mat
     "Stop": [("finish", None, False)],
 }
 OLD_MARK = "hooks/agent_hook.py"
-COMMAND = re.compile(r'scrat(?:\.exe)?"? --home "[^"]*" hook \w+')
+COMMAND = re.compile(r'scrat(?:\.exe)?"? --home "[^"]*" hook \w+', re.IGNORECASE)   # Windows: scrat.EXE
 
 
 def settings_path():

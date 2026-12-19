@@ -119,6 +119,15 @@ class HookSetupTest(TempHome):
         self.assertNotIn("SessionStart", removed)
         self.assertEqual(removed["Stop"], [{"hooks": [other]}])
 
+    def test_ours_on_each_platform(self):
+        for command in ('"/opt/bin/scrat" --home "/n" hook start', '"C:/x/Scripts/scrat.EXE" --home "C:/n" hook stop',
+                        '"C:\\x\\Scripts\\scrat.exe" --home "C:/n" hook record',
+                        'uv run --script "/x/agent-memory/hooks/agent_hook.py" start'):
+            self.assertTrue(hook_setup.ours({"command": command}), command)
+        self.assertFalse(hook_setup.ours({"command": "other-tool hook start"}))
+        plan = hook_setup.planned({}, self.notes, lambda n: "C:\\x\\Scripts\\scrat.EXE")
+        self.assertEqual(len(hook_setup.signature(plan)), 7)
+
     def test_drift(self):
         local = self.notes / "scrat.local.toml"
         self.assertEqual(hook_setup.drift(self.notes, local, which), ["hooks", "scrat.local.toml"])
