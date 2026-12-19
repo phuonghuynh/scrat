@@ -105,7 +105,7 @@ class RunTest(unittest.TestCase):
         root = Path(os.path.realpath(self.tmp.name))
         self.root = root
         (root / "map.toml").write_text("[orgs.test]\n")
-        (root / "local.toml").write_text(f'work_root = "{root}"\ndevice = "dev1"\n')
+        (root / "local.toml").write_text(f'work_root = "{root.as_posix()}"\ndevice = "dev1"\n', encoding="utf-8")
         self.saved = {k: os.environ.get(k) for k in ("SCRAT_LOG_DIR", "SCRAT_MAP",
                                                      "SCRAT_LOCAL_MAP")}
         os.environ.update({"SCRAT_LOG_DIR": str(root / "logs"), "SCRAT_MAP": str(root / "map.toml"),

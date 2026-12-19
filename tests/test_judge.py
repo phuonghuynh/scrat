@@ -41,7 +41,8 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "re
 
 
 def git(path, *args):
-    out = subprocess.run(["git", "-C", str(path), "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
+    out = subprocess.run(["git", "-C", str(path), "-c", "user.email=t@example.com", "-c", "user.name=t",
+                          "-c", "core.autocrlf=false", *args],
                          check=True, capture_output=True, text=True)
     return out.stdout.strip()
 
@@ -153,20 +154,23 @@ class JudgeTest(unittest.TestCase):
         git(self.repo, "init", "-q")
         self.versions = []
         for n, port in enumerate((22, 2222, 2222)):
-            (notes / "box.md").write_text(f"# Box\n\nPort {port}.\n" + ("More.\n" if n == 2 else ""))
+            (notes / "box.md").write_text(f"# Box\n\nPort {port}.\n" + ("More.\n" if n == 2 else ""), encoding="utf-8",
+                                          newline="\n")                 # the blob of git, also on Windows
             git(self.repo, "add", ".")
             git(self.repo, "commit", "-q", "-m", f"box {n}")
             self.versions.append(reads.version(notes / "box.md"))
         docs = root / "work" / "p" / "d"
         (docs / "ref").mkdir(parents=True)
         git(docs, "init", "-q")
-        (docs / "ref" / "a.md").write_text("# A\n\nSee [b](b.md) for the port 22 rule.\n")
-        (docs / "ref" / "b.md").write_text("# B\n\nThe port is 2222.\n")
+        (docs / "ref" / "a.md").write_text("# A\n\nSee [b](b.md) for the port 22 rule.\n", encoding="utf-8",
+                                           newline="\n")
+        (docs / "ref" / "b.md").write_text("# B\n\nThe port is 2222.\n", encoding="utf-8", newline="\n")
         git(docs, "add", ".")
         git(docs, "commit", "-q", "-m", "docs")
         self.page = reads.version(docs / "ref" / "a.md")
         (root / "map.toml").write_text("[orgs.test]\n")
-        (root / "local.toml").write_text(f'work_root = "{root / "work"}"\ndevice = "dev1"\n')
+        (root / "local.toml").write_text(f'work_root = "{(root / "work").as_posix()}"\ndevice = "dev1"\n',
+                                         encoding="utf-8")
         self.cfg = {"work_root": str(root / "work"), "docs": {"d-docs": "p/d"},
                     "judge": {"channel": "claude-api", "credential": "test/claude"}}
         self.setup = judge_channel.settings(self.cfg, {})
