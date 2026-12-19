@@ -48,6 +48,7 @@ def parser():
     sync = commands.add_parser("sync", help="pull the notes repo and set up this device now")
     sync.add_argument("--apply-only", action="store_true", help="no pull: set up only, print JSON")
 
+    commands.add_parser("tasks", help="the task calendar and the GitHub worklog: log, add, done, move, list, pull, daily, reviews, todos (scrat tasks --help)")
     commands.add_parser("creds", help="credentials for agents: run, ssh, list, check, grants, add, key-* (scrat creds --help)")
 
     doctor = commands.add_parser("doctor", help="check the parts of scrat on this device (read only)")
@@ -55,11 +56,14 @@ def parser():
     return top
 
 
+PASS = ("creds", "tasks")              # commands with their own options: argparse here would read them
+
+
 def split_creds(argv):
-    """(the top options, the creds arguments) when the command is creds, else None: argparse would read the
-    options of creds, such as --help or --today, as its own."""
+    """(the top options, the command, its arguments) for a PASS command, else None: argparse would read the
+    options of the command, such as --help or --today, as its own."""
     at = 2 if argv[:1] == ["--home"] else 1 if argv[:1] and argv[0].startswith("--home=") else 0
-    return (argv[:at], argv[at + 1:]) if argv[at:at + 1] == ["creds"] else None
+    return (argv[:at], argv[at], argv[at + 1:]) if argv[at:at + 1] and argv[at] in PASS else None
 
 
 def main(argv=None):
@@ -68,8 +72,12 @@ def main(argv=None):
         top = parser().parse_args(split[0])
         if top.home:
             os.environ["SCRAT_HOME"] = str(top.home.expanduser().resolve())
+        if split[1] == "tasks":
+            from . import tasks
+            tasks.main(split[2])
+            return 0
         from . import creds
-        creds.main(["scrat creds", *split[1]])
+        creds.main(["scrat creds", *split[2]])
         return 0
     args = parser().parse_args(argv)
     if args.home:
