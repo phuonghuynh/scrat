@@ -6,7 +6,7 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["keyring>=25"]          # the age key in the OS credential store (scrat creds)
 
 [project.scripts]
 scrat = "scrat.cli:main"

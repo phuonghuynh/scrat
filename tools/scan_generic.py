@@ -2,7 +2,8 @@
 CI runs it on each push and pull request.
 
 Allowed: loopback and "any" addresses, the documentation ranges of RFC 5737, version strings after a colon (such as
-an image tag `server:26.3.62.3`), and emails at example domains or GitHub noreply. A line with `scan: allow` is
+an image tag `server:26.3.62.3`), and emails at example domains, the reserved test names of RFC 2606
+(.test, .example, .invalid, .localhost) or GitHub noreply. A line with `scan: allow` is
 skipped. Run: uv run --no-project python tools/scan_generic.py [path]
 """
 import ipaddress
@@ -15,7 +16,8 @@ IPV4 = re.compile(r"(?<![\w.:-])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.-])")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
 ALLOWED_IPS = {"127.0.0.1", "0.0.0.0"}
-ALLOWED_DOMAINS = re.compile(r"(^|\.)(example\.(com|org|net)|users\.noreply\.github\.com|noreply\.github\.com)$",
+ALLOWED_DOMAINS = re.compile(r"(^|\.)(example\.(com|org|net)|users\.noreply\.github\.com|noreply\.github\.com"
+                             r"|[a-z0-9-]+\.(test|example|invalid|localhost))$",          # RFC 2606 names
                              re.IGNORECASE)
 GIT_HOSTS = {"github.com", "gitlab.com", "bitbucket.org"}   # git@github.com:owner/repo is a remote, not an email
 

@@ -48,12 +48,29 @@ def parser():
     sync = commands.add_parser("sync", help="pull the notes repo and set up this device now")
     sync.add_argument("--apply-only", action="store_true", help="no pull: set up only, print JSON")
 
+    commands.add_parser("creds", help="credentials for agents: run, ssh, list, check, grants, add, key-* (scrat creds --help)")
+
     doctor = commands.add_parser("doctor", help="check the parts of scrat on this device (read only)")
     doctor.add_argument("part", nargs="?", choices=["tools", "config", "memory", "hooks"], help="only this part")
     return top
 
 
+def split_creds(argv):
+    """(the top options, the creds arguments) when the command is creds, else None: argparse would read the
+    options of creds, such as --help or --today, as its own."""
+    at = 2 if argv[:1] == ["--home"] else 1 if argv[:1] and argv[0].startswith("--home=") else 0
+    return (argv[:at], argv[at + 1:]) if argv[at:at + 1] == ["creds"] else None
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if (split := split_creds(argv)) is not None:
+        top = parser().parse_args(split[0])
+        if top.home:
+            os.environ["SCRAT_HOME"] = str(top.home.expanduser().resolve())
+        from . import creds
+        creds.main(["scrat creds", *split[1]])
+        return 0
     args = parser().parse_args(argv)
     if args.home:
         os.environ["SCRAT_HOME"] = str(args.home.expanduser().resolve())
