@@ -205,10 +205,16 @@ class CredsSshTest(unittest.TestCase):
             path.chmod(0o755)
         self.env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "TMPDIR": str(self.temp),
                     "SCRAT_SECRETS_DIR": str(self.store), "SCRAT_SECRETS_CATALOG": str(root / "catalog.md"),
-                    "SCRAT_SECRETS_STATE": str(self.state), "SCRAT_SECRETS_NO_KEYRING": "1",
-                    "SOPS_AGE_KEY_FILE": str(key), "SCRAT_MAP": str(root / "map.toml"),
+                    "SCRAT_SECRETS_STATE": str(self.state), "SCRAT_MAP": str(root / "map.toml"),
                     "SCRAT_LOCAL_MAP": str(root / "map.toml"), "FAKE_LOG": str(self.log),
-                    "FAKE_PRINT": FAKE_B64, "FAKE_EXIT": "5"}
+                    "FAKE_PRINT": FAKE_B64, "FAKE_EXIT": "5",
+                    "PYTHON_KEYRING_BACKEND": "fake_keyring.FileKeyring", "FAKE_KEYRING_DIR": str(root / "keyring"),
+                    "PYTHONPATH": os.pathsep.join(filter(None, [str(Path(__file__).resolve().parent),
+                                                                os.environ.get("PYTHONPATH")]))}
+        self.env.pop("SCRAT_SECRETS_NO_KEYRING", None)
+        (root / "keyring").mkdir()                       # the test key in the test keyring, as key-import puts it
+        (root / "keyring" / "scrat-sops--age-key").write_text(
+            [line for line in key.read_text().splitlines() if line and not line.startswith("#")][0])
 
     def tearDown(self):
         self.tmp.cleanup()
