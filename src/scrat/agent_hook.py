@@ -96,8 +96,10 @@ def memory_part(project, shared, source):
 
 
 def calendar_folder(project):
+    """The calendar folder as the hook text gives it: relative to the notes repo, with / on each OS."""
     root = repo_map.ROOT
-    return project.calendar.relative_to(root) if project.calendar.is_relative_to(root) else project.calendar
+    folder = project.calendar.relative_to(root) if project.calendar.is_relative_to(root) else project.calendar
+    return folder.as_posix()
 
 
 def task_part(project, today, cfg):

@@ -76,8 +76,17 @@ def split_creds(argv):
     return (argv[:at], argv[at], argv[at + 1:]) if argv[at:at + 1] and argv[at] in PASS else None
 
 
+def utf8_io():
+    """UTF-8 for stdin, stdout and stderr. On Windows a pipe has the code page of the system (such as cp1252), which
+    cannot hold all text of a note: a hook that reads its JSON or prints its context through a pipe would fail."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and (stream.encoding or "").lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
+    utf8_io()
     if (split := split_creds(argv)) is not None:
         top = parser().parse_args(split[0])
         if top.home:

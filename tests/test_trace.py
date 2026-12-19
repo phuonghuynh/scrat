@@ -280,7 +280,7 @@ class RecordsTest(unittest.TestCase):
         self.write("explanation/architecture/index.md", "| 0001 | [Shape](0001-shape.md) | Accepted |\n"
                                                          "| 0002 | [Old](./0002-old.md) | Superseded |\n")
         self.write("explanation/technical/0004-queue.md", good)
-        bad = links.check(str(self.docs))
+        bad = [b.replace("\\", "/") for b in links.check(str(self.docs))]
         self.assertEqual(len(bad), 3, bad)
         self.assertTrue(any("0003-new.md  (no Status line" in b for b in bad))
         self.assertTrue(any("does not list the record 0003-new.md" in b for b in bad))

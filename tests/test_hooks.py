@@ -103,6 +103,15 @@ class HookTest(unittest.TestCase):
         self.assertIn("The API owns the data.", out)
         self.assertIn("After this compaction", out)
 
+    def test_text_and_input_are_utf8_on_each_os(self):
+        (self.home / "knowledge" / NOTE).write_text(HUB.replace("one API", "one API → Đà Nẵng"), encoding="utf-8")
+        env = {**self.env, "PYTHONIOENCODING": "cp1252"}       # the code page of a Windows pipe
+        data = json.dumps({"cwd": str(self.repo), "source": "startup", "session_id": "ồ"}, ensure_ascii=False)
+        out = subprocess.run([sys.executable, "-m", "scrat", "hook", "start"], input=data.encode("utf-8"),
+                             capture_output=True, env=env, timeout=60)
+        self.assertEqual((out.returncode, out.stderr), (0, b""))
+        self.assertIn("one API → Đà Nẵng", out.stdout.decode("utf-8"))
+
     def test_a_skipped_remote_gets_memory_only(self):
         (self.home / "scrat.toml").write_text('[remotes]\n"github.com/acme" = "skip"\n', encoding="utf-8")
         out = self.hook("start", {"cwd": str(self.repo), "source": "startup", "session_id": "s1"})
