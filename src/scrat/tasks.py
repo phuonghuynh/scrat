@@ -309,8 +309,11 @@ def review_labels(cfg, settings, calendars, quiet=False):
     if add:
         worklog.ensure_label(wl.DOCS_LABEL, "FBCA04", "A closed Board review task whose proposal is still Live")
         worklog.load()
-    for tid in add:
+    for tid in list(add):
         number = worklog.find(tid).number
+        if number is None:                      # an issue of an older worklog repo: never a number of this repo
+            add.remove(tid)
+            continue
         worklog.mark(number, wl.DOCS_LABEL, True,
                      f"{wl.MARKER} Closed while its proposal is still Live on the {due[tid].repo} docs board. The close "
                      "approves the review. An agent reads the comments of this issue, does the action they ask for "
@@ -461,6 +464,12 @@ def parse_args(argv=None):
     pull_cmd.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)
     migrate = sub.add_parser("migrate", help="one worklog issue for each Markdown task that GitHub does not have")
     migrate.add_argument("--dry-run", action="store_true", help="print the tasks to add; write nothing")
+    setup = sub.add_parser("setup-project", help="make the GitHub Project of the worklog: its fields, and its views "
+                           "with the Timeline first (a plan without --apply)")
+    setup.add_argument("--repo", required=True, help="OWNER/NAME: the private repo of the worklog issues")
+    setup.add_argument("--title", default="Worklog", help="the project title (default: Worklog)")
+    setup.add_argument("--from", dest="source", type=int, help="copy project N of the same owner (fields and views)")
+    setup.add_argument("--apply", action="store_true", help="make it; without it, a plan only")
     return parser.parse_args(argv)
 
 
@@ -469,6 +478,12 @@ def main(argv=None):
     today = date.fromisoformat(args.today) if args.today else date.today()
     cfg, _ = repo_map.load_maps()
     settings = None if args.calendar else wl.settings(cfg)
+    if args.command == "setup-project":
+        from . import worklog_setup
+        notes = repo_map.find_project(repo_map.ROOT)
+        print("\n".join(worklog_setup.run(args.repo, args.title, args.source, args.apply, list(cfg.get("orgs", {})),
+                                          notes.name if notes else repo_map.ROOT.name)))
+        return
     if args.command == "pull":
         if not settings:
             raise SystemExit("scrat.toml has no [worklog] table, or no org with worklog = true")

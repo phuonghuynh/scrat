@@ -44,7 +44,7 @@ query($owner: String!, $number: Int!, $after: String) {
       nodes {
         id isArchived
         content { __typename
-          ... on Issue { id number title state stateReason closedAt }
+          ... on Issue { id number title state stateReason closedAt repository { nameWithOwner } }
           ... on DraftIssue { id title } }
         fieldValues(first: 20) { nodes {
           ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { name } } }
@@ -116,7 +116,10 @@ def local_day(stamp):
     return datetime.fromisoformat(stamp).astimezone().date() if stamp else None
 
 
-def parse_item(node):
+def parse_item(node, repo=None):
+    """The item of a project node, or None (archived, or not an issue or a draft). An issue of another repo than
+    `repo` (such as the closed history in an older worklog repo) gets no number: each command acts by number in
+    `repo`, so the number of another repo would name the wrong issue."""
     content = node.get("content") or {}
     if node.get("isArchived") or content.get("__typename") not in ("Issue", "DraftIssue"):
         return None
@@ -125,7 +128,11 @@ def parse_item(node):
         name = (value.get("field") or {}).get("name")
         if name:
             values[name] = value.get("text") or value.get("date") or value.get("name")
-    return Item(node["id"], content["__typename"], content.get("number"), content.get("title") or "",
+    number = content.get("number")
+    where = ((content.get("repository") or {}).get("nameWithOwner") or "").lower()
+    if repo and where and where != repo.lower():
+        number = None
+    return Item(node["id"], content["__typename"], number, content.get("title") or "",
                 content.get("state") == "CLOSED", content.get("stateReason"), local_day(content.get("closedAt")),
                 values)
 
@@ -223,7 +230,7 @@ class Worklog:
             self.project_id = project["id"]
             self.fields = {f["name"]: Field(f["id"], f["name"], f.get("dataType"), f.get("options") or [])
                            for f in project["fields"]["nodes"] if f.get("id")}
-            self.items += [item for item in map(parse_item, project["items"]["nodes"]) if item]
+            self.items += [item for item in (parse_item(n, self.repo) for n in project["items"]["nodes"]) if item]
             page = project["items"]["pageInfo"]
             if not page["hasNextPage"]:
                 return self
@@ -368,6 +375,8 @@ class Worklog:
 
     def done(self, task_id, on):
         item = self.find(task_id)
+        if item.content == "Issue" and not item.closed and item.number is None:
+            raise GhError(f"Task {task_id} is an issue of another repo than {self.repo}: close it there by hand")
         if item.content == "Issue" and not item.closed:
             review = item.title.startswith(REVIEW_PREFIX)
             self.close(item.number, f"{MARKER} Review done: the proposal left the Live table of its board."

@@ -133,6 +133,16 @@ class WorklogTest(unittest.TestCase):
         self.assertTrue(any(v.get("i") == "I3" and any("text" in x for x in v.values() if isinstance(x, dict))
                             for v in fixes))                                   # a new task ID
 
+    def test_an_issue_of_another_repo_has_no_number(self):
+        other = node(33, "Board review: an old review", state="CLOSED", reason="COMPLETED", Task_ID="t-oldr")
+        other["content"]["repository"] = {"nameWithOwner": "acme/old-worklog"}
+        mine = node(33, "A task of the new repo", Task_ID="t-newt")
+        mine["content"]["repository"] = {"nameWithOwner": "Acme/New-Worklog"}
+        self.assertIsNone(wl.parse_item(other, "acme/new-worklog").number)        # never #33 of the new repo
+        self.assertEqual(wl.parse_item(mine, "acme/new-worklog").number, 33)       # the same repo, any case
+        self.assertEqual(wl.parse_item(other).number, 33)                           # no repo given: as before
+        self.assertEqual(wl.parse_item(node(7, "No repo field")).number, 7)
+
     def test_an_open_issue_with_status_done_waits_for_the_close(self):
         item = wl.parse_item(node(9, "Dragged to Done", Org="acme", Task_ID="t-hhhh", Status="Done"))
         self.assertEqual(wl.repairs(item, TODAY, set()), {})                     # GitHub closes it soon
