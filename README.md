@@ -6,8 +6,7 @@ scrat gives Claude Code a memory in a private git repo that you own. The notes a
 pulls them and builds a local search index. Hooks give the agent the right notes at the start of a session. They
 also stop the agent before it reads a secret file, or ends a task with no log.
 
-> Status: in development (v0.0.x). The parts arrive one at a time. v0.1.0 is the first release. Commands can
-> change before v1.0.
+> Status: early (v0.x). Commands can change before v1.0.
 
 ## What you get
 
