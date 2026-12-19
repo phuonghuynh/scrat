@@ -1,0 +1,161 @@
+# Self-hosted Langfuse for the context trace of scrat (scrat trace up).
+# Based on the official docker-compose.yml of Langfuse v4.99.0, with these changes:
+# - Only the web UI has a port, on this machine only: 127.0.0.1:3100 (LANGFUSE_LOCAL_PORT). The data services
+#   and the worker have no port. No AI gateway (it serves LLM calls; the trace needs none).
+# - No default password: each secret comes from the Langfuse credential of scrat creds ([trace] credential).
+#   Start it with: scrat creds run NAME -- scrat trace up (the keys: scrat trace --help)
+# - Telemetry off, sign-up off. The first start makes the org, the project "context-trace", its API key pair and
+#   the owner login (LANGFUSE_INIT_*).
+# - ClickHouse keeps small logs: clickhouse/system-logs.xml (most system log tables off, 3 days for the others,
+#   server log level warning). After a change of that file, restart ClickHouse: docker restart agent-trace-clickhouse-1.
+# Use hex values for the passwords: DATABASE_URL holds the PostgreSQL password as is.
+# The data is a view of logs/recall/*.jsonl: `scrat trace export --all` rebuilds it.
+name: agent-trace
+
+x-langfuse-env: &langfuse-env
+  NEXTAUTH_URL: http://localhost:${LANGFUSE_LOCAL_PORT:-3100}
+  DATABASE_URL: postgresql://postgres:${LANGFUSE_LOCAL_POSTGRES_PASSWORD:?run it under scrat creds run with the Langfuse credential}@postgres:5432/postgres
+  SALT: ${LANGFUSE_LOCAL_SALT:?run it under scrat creds run with the Langfuse credential}
+  ENCRYPTION_KEY: ${LANGFUSE_LOCAL_ENCRYPTION_KEY:?run it under scrat creds run with the Langfuse credential}
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: ${LANGFUSE_LOCAL_CLICKHOUSE_PASSWORD:?run it under scrat creds run with the Langfuse credential}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_LOCAL_MINIO_PASSWORD:?run it under scrat creds run with the Langfuse credential}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_LOCAL_MINIO_PASSWORD:?run it under scrat creds run with the Langfuse credential}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${LANGFUSE_LOCAL_REDIS_AUTH:?run it under scrat creds run with the Langfuse credential}
+  REDIS_TLS_ENABLED: "false"
+
+x-langfuse-depends-on: &langfuse-depends-on
+  postgres: {condition: service_healthy}
+  minio: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  clickhouse: {condition: service_healthy}
+
+services:
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.99.0
+    restart: unless-stopped
+    depends_on: *langfuse-depends-on
+    environment: *langfuse-env
+
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:4.99.0
+    restart: unless-stopped
+    depends_on: *langfuse-depends-on
+    ports:
+      - 127.0.0.1:${LANGFUSE_LOCAL_PORT:-3100}:3000
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_LOCAL_NEXTAUTH_SECRET:?run it under scrat creds run with the Langfuse credential}
+      AUTH_DISABLE_SIGNUP: "true"
+      LANGFUSE_INIT_ORG_ID: personal
+      LANGFUSE_INIT_ORG_NAME: Personal
+      LANGFUSE_INIT_PROJECT_ID: context-trace
+      LANGFUSE_INIT_PROJECT_NAME: Context trace
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_LOCAL_PUBLIC_KEY:?run it under scrat creds run with the Langfuse credential}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_LOCAL_SECRET_KEY:?run it under scrat creds run with the Langfuse credential}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_LOCAL_USER:?run it under scrat creds run with the Langfuse credential}
+      LANGFUSE_INIT_USER_NAME: Owner
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_LOCAL_PASS:?run it under scrat creds run with the Langfuse credential}
+    healthcheck:
+      # The server listens on the container host name only ($$HOSTNAME), not on 127.0.0.1. The image has no hostname command.
+      test: ["CMD-SHELL", "wget -qO /dev/null \"http://$$HOSTNAME:3000/api/public/health\" || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:26.3.62.3
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_LOCAL_CLICKHOUSE_PASSWORD:?run it under scrat creds run with the Langfuse credential}
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - clickhouse_logs:/var/log/clickhouse-server
+      - ./clickhouse/system-logs.xml:/etc/clickhouse-server/config.d/system-logs.xml:ro
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+
+  minio:
+    image: cgr.dev/chainguard/minio
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_LOCAL_MINIO_PASSWORD:?run it under scrat creds run with the Langfuse credential}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 1s
+      timeout: 5s
+      retries: 5
+      start_period: 1s
+
+  redis:
+    image: docker.io/redis:7
+    restart: unless-stopped
+    command: >
+      --requirepass ${LANGFUSE_LOCAL_REDIS_AUTH:?run it under scrat creds run with the Langfuse credential}
+      --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+    environment:
+      REDISCLI_AUTH: ${LANGFUSE_LOCAL_REDIS_AUTH:?run it under scrat creds run with the Langfuse credential}
+
+  postgres:
+    image: docker.io/postgres:17
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LANGFUSE_LOCAL_POSTGRES_PASSWORD:?run it under scrat creds run with the Langfuse credential}
+      POSTGRES_DB: postgres
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
+  clickhouse_data:
+  clickhouse_logs:
+  minio_data:
+  redis_data:

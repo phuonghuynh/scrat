@@ -19,7 +19,8 @@ also stop the agent before it reads a secret file, or ends a task with no log.
 | Keys for one command only | `scrat creds run NAME -- CMD`: a SOPS + age store in git. The keys go only to the environment of `CMD`, and its output shows them as `***`. You approve each run, or one name for the day |
 | One setup on each device | The first session of the day pulls the notes repo and installs the hooks, skills and `CLAUDE.md` again (symlink, junction or copy). Tested on macOS and Windows |
 | Tasks with a history | A worklog on a GitHub Project: `scrat tasks log`, `add`, `done`. The agent reads a Markdown copy |
-| Notes that stay true | `scrat freshness` finds notes whose links, code paths or dates no longer match the code and docs. The agent marks each note that it read as ok, stale or wrong; `scrat recall-report` lists the notes to fix first. v0.2 adds search tests (recall@5, MRR) and a judge for stale notes, off until you choose a channel |
+| Notes that stay true | `scrat freshness` finds notes whose links, code paths or dates no longer match the code and docs. The agent marks each note that it read as ok, stale or wrong; `scrat recall-report` lists the notes to fix first. `scrat eval` runs your search tests (recall@5, MRR), and `scrat judge` checks the agents' verdicts with a second model, off until you choose a channel |
+| A trace that you can browse | `scrat trace up` starts a self-hosted [Langfuse](https://langfuse.com/) on this machine (Docker). `scrat trace export` sends it the sessions of the recall log: paths, versions and scores, no note text. `scrat quality weekly` runs all the checks once a week |
 
 scrat has no server and no telemetry. Logs keep paths, versions and counts, never prompt text.
 
@@ -42,7 +43,7 @@ macOS, Linux, or Windows with Git Bash. Git, [uv](https://docs.astral.sh/uv/),
 ## Manual setup
 
 ```sh
-uv tool install git+https://github.com/phuonghuynh/scrat@v0.1.1
+uv tool install git+https://github.com/phuonghuynh/scrat@v0.2.0
 scrat init ~/agent-memory --repo YOU/agent-memory   # your notes repo, private on GitHub
 scrat memory up --client claude   # the local search stack and its MCP server
 scrat install --apply             # hooks, agent files and the recall rule
@@ -61,6 +62,7 @@ Note search: recall@5 0.95. Hook behavior: 39 of 39 checks correct. How we measu
 - Your notes, logs and config stay in your private repo.
 - `scrat init` refuses a public notes repo.
 - The judge is off by default. When you turn it on, it sends note text to Anthropic only.
+- The trace goes only to a Langfuse on this machine or your LAN, never to a cloud service.
 
 ## The name
 
