@@ -1,0 +1,103 @@
+"""`scrat doctor [part]`: one report on the parts of scrat on this device. Read only.
+
+Parts: tools (git, uv, gh and its login, docker, claude), config (the home, its config files, the notes folder),
+memory (the Docker daemon, the search container, the MCP server in Claude Code). Each row is ok, FAIL or skip, with
+the fix for a FAIL. The exit code is 1 when a row fails.
+"""
+from pathlib import Path
+import shutil
+import subprocess
+import tomllib
+
+PARTS = ("tools", "config", "memory")
+TOOLS = {"git": "https://git-scm.com/downloads", "uv": "https://docs.astral.sh/uv/getting-started/installation/",
+         "gh": "https://cli.github.com/", "docker": "https://docs.docker.com/get-docker/",
+         "claude": "https://docs.claude.com/en/docs/claude-code/setup"}
+
+
+def _ok(run, args, timeout=15):
+    """(exit code 0, stdout) of a command; a missing command or a timeout is a failure."""
+    try:
+        out = run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return False, ""
+    return out.returncode == 0, out.stdout or ""
+
+
+def tools(which=shutil.which, run=subprocess.run):
+    rows = []
+    for name, url in TOOLS.items():
+        found = which(name)
+        rows.append(("tools", name, bool(found), found or f"install it: {url}"))
+    if which("gh"):
+        ok, _ = _ok(run, ["gh", "auth", "status"])
+        rows.append(("tools", "gh login", ok, "logged in" if ok else "run: gh auth login"))
+    return rows
+
+
+def config(home, shared, local):
+    home = Path(home)
+    rows = [("config", "home", home.is_dir(), str(home) if home.is_dir() else
+             f"no folder {home}: run `scrat init`, or give --home or SCRAT_HOME")]
+    if not home.is_dir():
+        return rows
+    rows.append(("config", "git repo", (home / ".git").exists(), "ok" if (home / ".git").exists() else
+                 "the home is not a git repo: run `scrat init`"))
+    for path, needed in ((shared, True), (local, False)):
+        if not path.is_file():
+            rows.append(("config", path.name, False if needed else None,
+                         "missing: run `scrat init`" if needed else "none (optional: the folders of this device)"))
+            continue
+        try:
+            tomllib.loads(path.read_text(encoding="utf-8"))
+            rows.append(("config", path.name, True, "read"))
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+            rows.append(("config", path.name, False, f"fix the TOML: {error}"))
+    notes = home / "knowledge"
+    rows.append(("config", "notes folder", notes.is_dir(), "ok" if notes.is_dir() else "run: scrat memory up"))
+    return rows
+
+
+def memory(home, cfg, run=subprocess.run, which=shutil.which):
+    from . import memory as stack
+    if not which("docker"):
+        return [("memory", "docker", None, "skip: no docker command")]
+    daemon, _ = _ok(run, ["docker", "info", "--format", "{{.ServerVersion}}"])
+    rows = [("memory", "docker daemon", daemon, "running" if daemon else "start Docker Desktop or the Docker service")]
+    if daemon:
+        _, services = _ok(run, [*stack.compose(home, cfg), "ps", "--status", "running", "--services"], timeout=30)
+        up = "memory" in services.split()
+        rows.append(("memory", "search container", up, f"running ({stack.project_name(cfg)})" if up else
+                     "run: scrat memory up"))
+    if which("claude"):
+        found, text = _ok(run, ["claude", "mcp", "get", "basic-memory"], timeout=30)
+        mine = found and str(home) in text.replace("\\\\", "\\")
+        rows.append(("memory", "Claude Code MCP", mine, "basic-memory registered" if mine else
+                     "another basic-memory server is registered: review it" if found else
+                     "run: scrat memory up --client claude"))
+    else:
+        rows.append(("memory", "Claude Code MCP", None, "skip: no claude command"))
+    return rows
+
+
+def report(rows):
+    """The text of the report and the exit code."""
+    mark = {True: "ok", False: "FAIL", None: "skip"}
+    width = max((len(f"{part} {name}") for part, name, _, _ in rows), default=0)
+    lines = [f"{mark[ok]:<4}  {f'{part} {name}':<{width}}  {detail}" for part, name, ok, detail in rows]
+    failed = sum(1 for row in rows if row[2] is False)
+    lines.append(f"scrat doctor: {failed} problem(s)" if failed else "scrat doctor: all checks pass")
+    return "\n".join(lines), (1 if failed else 0)
+
+
+def run(part=None):
+    from . import repo_map
+    cfg, _ = repo_map.load_maps() if repo_map.MAP.is_file() else ({}, {})
+    rows = []
+    if part in (None, "tools"):
+        rows += tools()
+    if part in (None, "config"):
+        rows += config(repo_map.ROOT, repo_map.MAP, repo_map.LOCAL_MAP)
+    if part in (None, "memory"):
+        rows += memory(repo_map.ROOT, cfg)
+    return report(rows)

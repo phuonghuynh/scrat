@@ -1,0 +1,49 @@
+# The local search stack of scrat: Basic Memory and PostgreSQL with pgvector.
+# `scrat memory up` runs it with the notes repo as the project folder, so ./knowledge is the notes folder of the
+# notes repo. The project name comes from [memory] compose_project of scrat.toml (default: scrat-memory).
+# No TCP port: only the containers that share the socket volume reach the database.
+services:
+  init-config:
+    image: ghcr.io/basicmachines-co/basic-memory:1.1.0
+    user: "0"
+    network_mode: none
+    volumes: [config:/state]
+    command: ["chown", "appuser", "/state"]
+  db:
+    image: pgvector/pgvector:0.8.1-pg16
+    environment:
+      POSTGRES_DB: memory
+      # No password or TCP listener. Only containers sharing this socket can connect.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "listen_addresses="]
+    network_mode: none
+    volumes:
+      - data:/var/lib/postgresql/data
+      - socket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "memory"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  memory:
+    image: ghcr.io/basicmachines-co/basic-memory:1.1.0
+    environment:
+      BASIC_MEMORY_DATABASE_BACKEND: postgres
+      BASIC_MEMORY_DATABASE_URL: postgresql+asyncpg://postgres@/memory?host=/var/run/postgresql
+      BASIC_MEMORY_PROJECT_ROOT: /notes
+      BASIC_MEMORY_DEFAULT_PROJECT: main
+      BASIC_MEMORY_HOME: /notes
+    volumes:
+      - socket:/var/run/postgresql
+      - ./knowledge:/notes
+      - config:/home/appuser/.basic-memory
+    depends_on:
+      db: {condition: service_healthy}
+      init-config: {condition: service_completed_successfully}
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+volumes:
+  data:
+  socket:
+  config:
