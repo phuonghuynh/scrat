@@ -210,11 +210,34 @@ class RuleTargetTest(unittest.TestCase):
                 self.assertEqual(install.rule_targets(base / "notes", none)[1], base / "codex" / "AGENTS.override.md")
 
 
+class FakeGh:
+    """gh with a login and a repo .scrat that exists (private or public) or not; git runs for real."""
+    def __init__(self, login="example-owner", exists=None):
+        self.login, self.exists, self.calls = login, exists, []
+
+    def __call__(self, args, **kwargs):
+        self.calls.append(args)
+        if args[0] != "gh":
+            return subprocess.run(args, **kwargs)
+        if args[:3] == ["gh", "api", "user"]:
+            return subprocess.CompletedProcess(args, 0 if self.login else 1, f"{self.login or ''}\n", "")
+        if args[:3] == ["gh", "repo", "view"]:
+            if self.exists is None:
+                return subprocess.CompletedProcess(args, 1, "", "not found")
+            return subprocess.CompletedProcess(args, 0, "true\n" if self.exists == "private" else "false\n", "")
+        if args[:3] == ["gh", "repo", "create"]:
+            self.exists = "private"
+        if args[:3] == ["gh", "repo", "clone"]:
+            Path(args[4]).mkdir(parents=True)
+            (Path(args[4]) / "scrat.toml").write_text("", encoding="utf-8")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+
 class InitTest(unittest.TestCase):
     def test_init_writes_commits_and_refuses_a_full_folder(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, GIT_ENV):
             folder = Path(tmp) / "notes"
-            lines = init.init(folder)
+            lines = init.init(folder, False)                                    # --no-repo: a local home
             self.assertIn("Next: scrat --home", lines[-1])
             for name in ("scrat.toml", "scrat.local.toml", ".gitignore", "knowledge/.gitkeep",
                          "agents/claude/skills/scrat-docs/SKILL.md",
@@ -231,28 +254,61 @@ class InitTest(unittest.TestCase):
             self.assertEqual(pin, "v" + __import__("scrat").__version__)
             self.assertNotIn('"github.com/example-owner"', (folder / "scrat.toml").read_text(encoding="utf-8"))
             with self.assertRaises(SystemExit):
-                init.init(folder)
+                init.init(folder, False)
 
-    def test_repo_is_private_and_an_existing_repo_is_refused(self):
-        calls = []
+    def test_the_default_home_is_dot_scrat(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {**GIT_ENV, "HOME": tmp,
+                                                                                 "USERPROFILE": tmp}):
+            lines = init.init(None, False)
+            self.assertTrue((Path(tmp) / ".scrat" / "scrat.toml").is_file())
+            self.assertEqual(lines[-1], "Next: scrat install (a preview), then scrat memory up --client claude")
 
-        def run(args, **kwargs):
-            calls.append(args)
-            if args[:3] == ["gh", "repo", "view"] and len(args) == 4:
-                return subprocess.CompletedProcess(args, 1, "", "")           # the repo does not exist yet
-            out = "true\n" if "isPrivate" in args else ""
-            return subprocess.CompletedProcess(args, 0, out, "")
-        with tempfile.TemporaryDirectory() as tmp:
-            lines = init.init(Path(tmp) / "n", "example-owner/notes", run, which)
-            create = next(c for c in calls if c[:3] == ["gh", "repo", "create"])
+    def test_yes_makes_the_private_repo_dot_scrat_of_the_gh_login(self):
+        gh = FakeGh()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, GIT_ENV):
+            lines = init.init(Path(tmp) / "n", True, gh, which)
+            create = next(c for c in gh.calls if c[:3] == ["gh", "repo", "create"])
+            self.assertEqual(create[3], "example-owner/.scrat")
             self.assertIn("--private", create)
-            self.assertIn("Private GitHub repo: example-owner/notes", lines)
+            self.assertIn("Private GitHub repo: example-owner/.scrat", lines)
             shared = tomllib.loads((Path(tmp) / "n" / "scrat.toml").read_text(encoding="utf-8"))
             self.assertEqual(shared["remotes"], {"github.com/example-owner": "personal"})
-            exists = lambda args, **kw: subprocess.CompletedProcess(args, 0, "", "")
-            with self.assertRaises(SystemExit):
-                init.init(Path(tmp) / "m", "example-owner/notes", exists, which)
+
+    def test_a_terminal_asks_and_enter_means_yes(self):
+        gh, asked = FakeGh(), []
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, GIT_ENV):
+            init.init(Path(tmp) / "n", None, gh, which, ask=lambda q: asked.append(q) or "", interactive=True)
+            self.assertEqual(asked, [init.CREATE + " [Y/n] "])
+            self.assertTrue(any(c[:3] == ["gh", "repo", "create"] for c in gh.calls))
+            gh = FakeGh()
+            init.init(Path(tmp) / "m", None, gh, which, ask=lambda q: "n", interactive=True)
+            self.assertFalse(any(c[:3] == ["gh", "repo", "create"] for c in gh.calls))   # no: a local home
+            self.assertTrue((Path(tmp) / "m" / "scrat.toml").is_file())
+
+    def test_no_terminal_and_no_flag_stops_before_any_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as stop:
+                init.init(Path(tmp) / "n", None, FakeGh(), which, interactive=False)
+            self.assertIn("scrat init --yes", str(stop.exception))
+            self.assertFalse((Path(tmp) / "n").exists())
+
+    def test_a_second_device_clones_the_repo_and_a_public_one_is_refused(self):
+        gh = FakeGh(exists="private")
+        with tempfile.TemporaryDirectory() as tmp:
+            lines = init.init(Path(tmp) / "n", True, gh, which)
+            self.assertEqual(lines[0], f"Cloned example-owner/.scrat into {(Path(tmp) / 'n').resolve()}.")
+            self.assertFalse(any(c[:3] == ["gh", "repo", "create"] for c in gh.calls))
+            with self.assertRaises(SystemExit) as stop:
+                init.init(Path(tmp) / "m", True, FakeGh(exists="public"), which)
+            self.assertIn("is public", str(stop.exception))
             self.assertFalse((Path(tmp) / "m").exists())                       # nothing written
+
+    def test_no_gh_login_gives_a_local_home(self):
+        gh = FakeGh(login=None)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, GIT_ENV):
+            lines = init.init(Path(tmp) / "n", True, gh, which)
+            self.assertTrue(any(line.startswith("No gh login: a local home only") for line in lines))
+            self.assertFalse(any(c[:3] == ["gh", "repo", "create"] for c in gh.calls))
 
 
 class RegisterTest(unittest.TestCase):

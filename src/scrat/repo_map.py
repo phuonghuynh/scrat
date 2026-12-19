@@ -1,7 +1,7 @@
 """The config of scrat, and the project and org of a folder. Standard library only.
 
 The home is the private notes repo: `scrat --home PATH`, else the environment variable SCRAT_HOME, else the first
-folder from the current one upward that holds a config file, else ~/agent-memory.
+folder from the current one upward that holds a config file, else ~/.scrat (the home of each device, like ~/.claude).
 
 scrat.toml (in git) holds the orgs and the [remotes] rules, which are the same on every machine. scrat.local.toml
 (git-ignored) holds work_root, device, unmatched, [groups] and [repos] of this machine. The local file wins: each of
@@ -21,8 +21,13 @@ LOCAL_NAMES = ("scrat.local.toml", "tasks-map.local.toml")
 REMOTE = re.compile(r"(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+@)?|[^@/]+@)?([a-z0-9.-]+)[:/]([^?#]+?)(?:\.git)?/?$", re.I)
 
 
+def default_home():
+    """~/.scrat: the home of scrat on each device when SCRAT_HOME is not set (Windows: %USERPROFILE%\\.scrat)."""
+    return Path.home() / ".scrat"
+
+
 def find_home(cwd=None, env=None):
-    """The notes repo: SCRAT_HOME, else the nearest folder upward with a config file, else ~/agent-memory."""
+    """The notes repo: SCRAT_HOME, else the nearest folder upward with a config file, else ~/.scrat."""
     env = os.environ if env is None else env
     if env.get("SCRAT_HOME"):
         return Path(env["SCRAT_HOME"]).expanduser().resolve()
@@ -30,7 +35,7 @@ def find_home(cwd=None, env=None):
     for folder in (here, *here.parents):
         if any((folder / name).is_file() for name in SHARED_NAMES + LOCAL_NAMES):
             return folder
-    return Path.home() / "agent-memory"
+    return default_home()
 
 
 def config_paths(home, env=None):

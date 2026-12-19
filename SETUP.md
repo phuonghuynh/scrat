@@ -12,7 +12,7 @@ check. When a check fails, stop, show the output to the user, and ask what to do
 - A login opens a browser. The user does it: ask the user to run the command in a terminal. In Claude Code, the
   user can type `! <command>`.
 - On Windows, use Git Bash.
-- Run each `scrat` command from inside the notes repo folder, or put `--home <notes folder>` after `scrat`.
+- The home is `~/.scrat` (step 3). A home in another folder needs `--home <folder>` after `scrat`.
 
 ## 1. Tools
 
@@ -54,27 +54,26 @@ uv tool install git+https://github.com/phuonghuynh/scrat@vX.Y.Z
 
 Check: `scrat --version` shows the version of the tag, and `scrat doctor tools` passes.
 
-## 3. The notes repo
+## 3. The scrat home
 
-The notes repo is a private git repo of the user: Markdown notes, the config and the logs. Ask the user if a scrat
-notes repo exists already, for example from another device.
+The home of scrat on this device is `~/.scrat` (Windows: `%USERPROFILE%\.scrat`), like `~/.claude` for Claude Code.
+It holds the config, the notes, the agent files and the logs. One private GitHub repo shares it across devices: its
+name is always `.scrat`, and its owner is the active gh login, the trust source.
 
-- A new notes repo. Ask for the folder (default `~/agent-memory`) and the GitHub repo (default
-  `<user>/agent-memory`; `gh api user -q .login` gives the user). Tell the user that the repo is private. Then:
+1. Find the login: `gh api user -q .login`. Then find the repo: `gh repo view <login>/.scrat --json isPrivate`.
+2. Ask the user one question with your question tool. Yes is the default:
+   - When the repo exists (another device made it): "Clone your scrat repo <login>/.scrat into ~/.scrat?"
+   - Else: "Create a new private repo to hold the scrat config? The name is .scrat and cannot change."
+3. Yes: `scrat init --yes`. It clones the repo, or makes the home and the private repo and pushes the first commit.
+   No: `scrat init --no-repo`, a home on this device only. `scrat init` with no flag asks the same question in a
+   terminal of the user, and stops when there is no terminal.
+4. A public repo is refused: stop and tell the user.
 
-  ```sh
-  scrat init <folder> --repo <user>/<name>
-  ```
+The commands find `~/.scrat` from any folder. A home in another folder needs `--home <folder>` after `scrat`, or the
+variable `SCRAT_HOME`; `scrat install` (step 6) writes `SCRAT_HOME` into the Claude Code settings.
 
-  `scrat init` writes `scrat.toml`, `scrat.local.toml`, an empty `knowledge/` folder and two skills in `agents/`.
-  It makes the private GitHub repo and pushes the first commit.
-- An existing notes repo. Clone it: `gh repo clone <owner>/<name> <folder>`.
-
-Then go into the folder: `cd <folder>`. With a folder other than `~/agent-memory`, the commands outside this folder
-need `--home <folder>`.
-
-Check: `gh repo view <owner>/<name> --json visibility -q .visibility` prints `PRIVATE`, and `scrat doctor config`
-passes.
+Check: `gh repo view <login>/.scrat --json visibility -q .visibility` prints `PRIVATE` (when the user chose a repo),
+and `scrat doctor config` passes.
 
 ## 4. The repos to trace
 
@@ -82,18 +81,18 @@ scrat traces a source repo when the config gives it an org. A traced repo gets i
 finish check (the agent logs the work before the reply ends). An org key names a task calendar in `scrat.toml`.
 
 - `scrat.toml` is in git: the same on each device. `scrat.local.toml` is for this device only: git ignores it.
-- `scrat init --repo` adds the rule `"github.com/<user>" = "personal"` to `[remotes]`: the GitHub repos of the user
-  are traced in the org `personal`.
+- `scrat init --yes` adds the rule `"github.com/<login>" = "personal"` to `[remotes]`: the GitHub repos of the
+  user are traced in the org `personal`.
 - Ask the user about the other repos on this device:
   - The repos of another owner, such as an employer: add `"github.com/<owner>" = "<org>"` to `[remotes]`, and a
     table `[orgs.<org>]` with `calendar = "knowledge/tasks/<org>"`.
   - The repos to leave out: `"github.com/<owner>" = "skip"`.
   - All other repos: `unmatched = "personal"` in `scrat.local.toml`. With no rule, a repo is not traced.
 - `work_root` in `scrat.local.toml` is the folder that holds the source repos. `scrat init` sets the parent folder of
-  the notes repo. Ask the user, and change it if it is not correct. A clone has no `scrat.local.toml`: make it with
-  two lines, `work_root = "<folder>"` and `device = "<a short name for this device>"`.
+  the home. Ask the user for the folder of the source repos, and change it. A clone has no `scrat.local.toml`:
+  make it with two lines, `work_root = "<folder>"` and `device = "<a short name for this device>"`.
 
-Check: in a source repo folder of the user, `scrat --home <notes folder> tasks list` prints a line that names the
+Check: in a source repo folder of the user, `scrat tasks list` prints a line that names the
 org, such as `Other repos of personal: 0 open today, 0 overdue.` It does not print "No org for this folder".
 
 ## 5. Search

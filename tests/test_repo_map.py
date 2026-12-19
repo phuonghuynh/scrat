@@ -27,7 +27,7 @@ class HomeTest(unittest.TestCase):
     def test_old_name_and_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp).resolve()
-            self.assertEqual(repo_map.find_home(cwd=home, env={}), Path.home() / "agent-memory")
+            self.assertEqual(repo_map.find_home(cwd=home, env={}), Path.home() / ".scrat")
             (home / "tasks-map.local.toml").write_text("", encoding="utf-8")
             self.assertEqual(repo_map.find_home(cwd=home, env={}), home)
 
