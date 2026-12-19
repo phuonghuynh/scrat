@@ -53,6 +53,10 @@ def up(home, cfg, client="none", run=subprocess.run, which=shutil.which):
     """Start the stack, index the notes, register the clients. Returns the report lines."""
     (Path(home) / "knowledge").mkdir(parents=True, exist_ok=True)
     run([*compose(home, cfg), "up", "-d", "--wait"], check=True)
+    if run(exec_memory(home, cfg, "test", "-d", "/notes"), capture_output=True).returncode != 0:
+        # The notes folder was made again while the stack ran (such as a new `scrat init` of the same home): the
+        # container still mounts the deleted folder, and `up` sees no change. A new container mounts the new one.
+        run([*compose(home, cfg), "up", "-d", "--wait", "--force-recreate", "memory"], check=True)
     run(exec_memory(home, cfg, "basic-memory", "project", "index", "main"), check=True)
     lines = [f"The search stack is up (project {project_name(cfg)}), the notes of {Path(home) / 'knowledge'} are indexed."]
     for name in CLIENTS:
