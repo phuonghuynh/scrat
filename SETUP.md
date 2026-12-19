@@ -141,21 +141,12 @@ Project: the user sees them in GitHub, and each device reads a Markdown copy.
 
 1. The user runs `gh auth refresh -s project`: `gh` needs the `project` scope.
 2. Make a private repo for the issues: `gh repo create <user>/worklog --private`.
-3. Make the project, and keep its number N: `gh project create --owner "@me" --title "Worklog" --format json -q .number`.
-4. Add the fields. A new project has the field `Status` with `Todo`, `In Progress` and `Done` already.
-
-   ```sh
-   gh project field-create N --owner "@me" --name "Org" --data-type SINGLE_SELECT --single-select-options "personal"
-   gh project field-create N --owner "@me" --name "Kind" --data-type SINGLE_SELECT --single-select-options "Task,Review"
-   gh project field-create N --owner "@me" --name "Source repo" --data-type SINGLE_SELECT --single-select-options "<notes repo name>"
-   gh project field-create N --owner "@me" --name "Date" --data-type DATE
-   gh project field-create N --owner "@me" --name "Done on" --data-type DATE
-   gh project field-create N --owner "@me" --name "Time" --data-type TEXT
-   gh project field-create N --owner "@me" --name "Task ID" --data-type TEXT
-   ```
-
-   scrat adds a new option of a select field when it needs one.
-5. In `scrat.toml`, add `worklog = true` to `[orgs.personal]`, and this table:
+3. Make the project: `scrat tasks setup-project --repo <user>/worklog` shows the plan (the fields Org, Kind,
+   Source repo, Date, Done on, Time, Task ID, and the views). With the user's approval, add `--apply`. The project
+   opens on its Timeline view, and it shows in the repo. scrat adds a new option of a select field when it needs one.
+4. One step in the web UI: open the Timeline view of the project, then Date fields: Date. GitHub sets the date
+   field of a Timeline in the web UI only.
+5. In `scrat.toml`, add `worklog = true` to `[orgs.personal]`, and the `[worklog]` table that the command printed:
 
    ```toml
    [worklog]
