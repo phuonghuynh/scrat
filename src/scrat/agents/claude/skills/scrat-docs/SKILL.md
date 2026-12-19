@@ -1,12 +1,12 @@
 ---
-name: docs-lifecycle
+name: scrat-docs
 description: Maintain documentation and proposals with the docs framework (Diátaxis + proposals board + decision log). Use for documentation edits, proposals, task completion, or approved weekly docs reviews. Do not use for unrelated research.
 ---
 
 # Documentation Lifecycle
 
-This skill comes with scrat. The commands run from any folder: `scrat --home <notes repo> ...`, or plain `scrat ...`
-from inside the notes repo.
+This skill comes with scrat. `scrat install` sets `SCRAT_HOME`, so the `scrat` commands find the notes repo from any
+folder.
 
 ## Layout of each docs repo
 - Use the documentation directory in repository instructions; otherwise the root `docs/` folder (often its own git repo).

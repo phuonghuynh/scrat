@@ -1,7 +1,7 @@
 """`scrat init FOLDER [--repo OWNER/NAME]`: make a new notes repo.
 
 It writes scrat.toml, scrat.local.toml (git-ignored), .gitignore, an empty knowledge/ folder and the agent files
-that come with scrat (agents/: the skills docs-lifecycle and fix-flagged-notes, yours to change), then makes the
+that come with scrat (agents/: the skills scrat-docs, scrat-fix-notes and scrat-worklog, yours to change), then makes the
 first commit on the branch main. With --repo it makes a private GitHub repo with gh and pushes, and the rule
 "github.com/OWNER" = "personal" in [remotes]: the repos of that owner get the tasks and the finish check. It refuses a
 folder that is not empty, and a GitHub repo that exists already: clone that one instead.

@@ -168,7 +168,7 @@ def summary(day, states, facts, runs):
         lines.append(f"Weekly runs in a row with no failed step: {runs} (the goal is {STREAK_GOAL}).")
     todo = []
     if facts.get("fix_first"):
-        todo.append(f"ask an agent to fix the {facts['fix_first']} Fix first items (skill fix-flagged-notes)")
+        todo.append(f"ask an agent to fix the {facts['fix_first']} Fix first items (skill scrat-fix-notes)")
     if facts.get("clean_plan"):
         todo.append("read the clean-up plan, then run trace clean --apply or trace prune --apply")
     if failed:

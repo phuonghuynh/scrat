@@ -4,8 +4,8 @@ The start hook calls start_background() at each session start. It starts `scrat 
 once a local day, and never waits. After new commits, a person runs `scrat sync` by hand: the same steps at once.
 1. Pull: `git pull --ff-only` in the notes repo, on the branch main with an upstream. A pull that cannot fast-forward
    changes nothing; its error goes to the state file.
-2. Apply, in a new process: the scrat hooks when hook_setup.drift() finds drift (the install keeps a backup of
-   settings.json), and the agent-file links that are missing or broken (a file that differs is never replaced).
+2. Apply, in a new process: the scrat hooks and SCRAT_HOME when hook_setup.drift() finds drift (the install keeps
+   a backup of settings.json), and the agent-file links that are missing or broken (a file that differs is never replaced).
 3. The kit: when `[kit] version` of scrat.toml names a tag and this device runs another version, it runs
    `uv tool install --force git+<source>@<tag>`. The new version loads in the next session. Not on Windows: the sync
    runs from the kit, and Windows cannot replace a running program. There the start hook gives the command to run.
@@ -157,10 +157,11 @@ def apply(home, local_map):
     """Install the hooks when they drift (only when this version has them); make missing or broken agent-file links."""
     from . import agent_files, hook_setup, install
     applied = []
-    if "hooks" in hook_setup.drift(home, local_map) and hook_setup.ready():
+    due = [d for d in hook_setup.drift(home, local_map) if d in ("hooks", hook_setup.ENV_KEY)]
+    if due and hook_setup.ready():
         try:
             install.write_hooks(home)
-            applied.append("hooks")
+            applied.append(" and ".join(due))
         except (OSError, ValueError) as error:
             applied.append(f"hooks failed ({type(error).__name__})")
     agents = Path(home) / "agents"

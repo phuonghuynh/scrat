@@ -131,11 +131,17 @@ class HookSetupTest(TempHome):
 
     def test_drift(self):
         local = self.notes / "scrat.local.toml"
-        self.assertEqual(hook_setup.drift(self.notes, local, which), ["hooks", "scrat.local.toml"])
+        self.assertEqual(hook_setup.drift(self.notes, local, which), ["hooks", "SCRAT_HOME", "scrat.local.toml"])
         settings = {"hooks": hook_setup.planned({}, self.notes, which)}
         self.claude.mkdir()
         (self.claude / "settings.json").write_text(json.dumps(settings))
         local.write_text("")
+        self.assertEqual(hook_setup.drift(self.notes, local, which), ["SCRAT_HOME"])
+        settings["env"] = {"OTHER": "1", "SCRAT_HOME": "/somewhere/else"}           # another notes repo counts
+        (self.claude / "settings.json").write_text(json.dumps(settings))
+        self.assertEqual(hook_setup.drift(self.notes, local, which), ["SCRAT_HOME"])
+        settings["env"]["SCRAT_HOME"] = self.notes.as_posix()
+        (self.claude / "settings.json").write_text(json.dumps(settings))
         self.assertEqual(hook_setup.drift(self.notes, local, which), [])
         settings["hooks"]["PreToolUse"][-1]["matcher"] = "Bash|Read"           # an old matcher counts
         (self.claude / "settings.json").write_text(json.dumps(settings))
@@ -156,22 +162,37 @@ class InstallTest(TempHome):
 
     def test_preview_apply_backup_and_remove(self):
         self.claude.mkdir()
-        (self.claude / "settings.json").write_text(json.dumps({"model": "x", "hooks": {}}))
+        (self.claude / "settings.json").write_text(json.dumps({"model": "x", "hooks": {}, "env": {"OTHER": "1"}}))
         local = self.notes / "scrat.local.toml"
         with mock.patch.object(hook_setup, "ready", return_value=True):
             preview = install.run(self.notes, local)
             self.assertTrue(any(line.startswith("hook add     SessionStart") for line in preview))
             self.assertEqual(sum("PostToolUse (in the background):" in line for line in preview), 1)
+            self.assertIn(f"env add     SCRAT_HOME={self.notes.as_posix()}", preview)
             self.assertEqual(json.loads((self.claude / "settings.json").read_text())["hooks"], {})
             install.run(self.notes, local, apply=True)
             settings = json.loads((self.claude / "settings.json").read_text())
             self.assertEqual(settings["model"], "x")
             self.assertIn("SessionStart", settings["hooks"])
+            self.assertEqual(settings["env"], {"OTHER": "1", "SCRAT_HOME": self.notes.as_posix()})
             self.assertTrue((self.claude / "settings.json.scrat.bak").is_file())
             again = install.run(self.notes, local)
-            self.assertFalse(any(line.startswith(("hook add", "hook remove")) for line in again))
+            self.assertFalse(any(line.startswith(("hook add", "hook remove", "env add")) for line in again))
+            self.assertIn(f"env keep    SCRAT_HOME={self.notes.as_posix()}", again)
             install.run(self.notes, local, apply=True, remove=True)
-        self.assertEqual(json.loads((self.claude / "settings.json").read_text())["hooks"], {})
+        settings = json.loads((self.claude / "settings.json").read_text())
+        self.assertEqual(settings["hooks"], {})
+        self.assertEqual(settings["env"], {"OTHER": "1"})                         # other keys stay
+
+    def test_commands_are_linked_like_subagents(self):
+        commands = self.agents / "claude" / "commands"
+        commands.mkdir(parents=True)
+        (commands / "acme-deploy.md").write_text("Deploy the acme app.\n", encoding="utf-8")
+        with mock.patch.object(hook_setup, "ready", return_value=True):
+            install.run(self.notes, self.notes / "scrat.local.toml", apply=True)
+        target = self.claude / "commands" / "acme-deploy.md"
+        self.assertEqual(target.read_text(encoding="utf-8"), "Deploy the acme app.\n")
+        self.assertTrue(target.is_symlink() or os.name == "nt")
 
 
 class RuleTargetTest(unittest.TestCase):
@@ -196,14 +217,15 @@ class InitTest(unittest.TestCase):
             lines = init.init(folder)
             self.assertIn("Next: scrat --home", lines[-1])
             for name in ("scrat.toml", "scrat.local.toml", ".gitignore", "knowledge/.gitkeep",
-                         "agents/claude/skills/docs-lifecycle/SKILL.md",
-                         "agents/claude/skills/docs-lifecycle/record-template.md",
-                         "agents/claude/skills/fix-flagged-notes/SKILL.md"):
+                         "agents/claude/skills/scrat-docs/SKILL.md",
+                         "agents/claude/skills/scrat-docs/record-template.md",
+                         "agents/claude/skills/scrat-fix-notes/SKILL.md",
+                         "agents/claude/skills/scrat-worklog/SKILL.md"):
                 self.assertTrue((folder / name).is_file(), name)
             tracked = subprocess.run(["git", "-C", str(folder), "ls-files"], capture_output=True, text=True).stdout
             self.assertNotIn("scrat.local.toml", tracked)                       # the device file stays local
             self.assertIn("scrat.toml", tracked)
-            self.assertIn("agents/claude/skills/fix-flagged-notes/SKILL.md", tracked)
+            self.assertIn("agents/claude/skills/scrat-fix-notes/SKILL.md", tracked)
             self.assertIn('# "github.com/your-company"', (folder / "scrat.toml").read_text(encoding="utf-8"))
             pin = tomllib.loads((folder / "scrat.toml").read_text(encoding="utf-8"))["kit"]["version"]
             self.assertEqual(pin, "v" + __import__("scrat").__version__)

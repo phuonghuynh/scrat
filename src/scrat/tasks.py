@@ -8,7 +8,7 @@ worklog's Finished view shows the work. `gaps` lists the days with commits in a 
 `reviews` keeps the "Board review" tasks in step with the docs boards (the board wins); `done` and `move`
 refuse a review task change that the board does not show yet (`--force` overrides). `todos` lists the issues
 with the label agent-todo and their comments; `todos --done N "what was done"` removes the label. `daily` prints
-the due work of every repo of the org in one numbered table (the skill worklog) and answers the daily ask of the
+the due work of every repo of the org in one numbered table (the skill scrat-worklog) and answers the daily ask of the
 start hook for today; `daily --skip` only answers it.
 """
 import argparse
@@ -239,7 +239,7 @@ def guard_review(args, cfg, tasks, today):
         return
     if args.command == "done":
         raise SystemExit(f"{task.id} reviews a proposal that is still under \"Live, with open checks\" on {row.board}. "
-                         "Review it first (docs-lifecycle \"Review completed work\", with the owner's approval): the "
+                         "Review it first (scrat-docs \"Review completed work\", with the owner's approval): the "
                          "row then leaves Live, and done works. To postpone, change its Review on date on the board, "
                          "then run scrat tasks reviews --apply. Override: --force.")
     day = when(args.date, today)
@@ -275,7 +275,7 @@ def review_sync(cfg, calendars, apply, settings=None):
             for author, day, body in comments[-3:]:
                 print(f"  {day} {author}: {' '.join(body.split())[:300]}")
             if not comments:
-                print("  No comment: do the review steps (docs-lifecycle \"Review completed work\").")
+                print("  No comment: do the review steps (scrat-docs \"Review completed work\").")
     fixes = [f for f in fixes if f.kind != "docs"]
     if not apply or not fixes:
         print("" if apply or not fixes else "\nRun with --apply to make the other changes in the worklog.")
@@ -371,7 +371,7 @@ def todo_list(cfg, settings, repo=None, done=None, summary=None, today=None):
     days = todos.comment_days(cfg)
     print(f"\n# Closed issues with new comments of the owner (the last {days} days): {len(closed)}\n")
     print(f"Each comment after the last {wl.MARKER} Done comment asks for work, such as an update, a trim or the "
-          "delete of the related proposal (docs-lifecycle). Do it, then todos --done N \"what was done\" (or \"read, "
+          "delete of the related proposal (scrat-docs). Do it, then todos --done N \"what was done\" (or \"read, "
           "no action: why\").")
     for item in closed:
         labels = f" (labels: {', '.join(item['labels'])})" if item.get("labels") else ""
@@ -387,7 +387,7 @@ def daily_review(args, settings, org, folder, today):
     print one table, and write the answer `run` for today. --skip writes `skip` only. Returns the exit code."""
     if args.skip:
         daily.mark(org, today, "skip")
-        print(f"Daily review of {org}: skipped for {today.isoformat()} on this device. /worklog still works.")
+        print(f"Daily review of {org}: skipped for {today.isoformat()} on this device. /scrat-worklog still works.")
         return 0
     cfg = repo_map.merge(*repo_map.load_maps())
     notes = []

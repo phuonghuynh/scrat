@@ -109,7 +109,7 @@ class DailyTest(unittest.TestCase):
         self.assertIn("2 overdue, 1 today, 1 docs reviews due, 0 closed issues with new comments, 0 agent to-dos, "
                       "in 2 repos", lines[0])
         self.assertIn("scrat tasks --org test daily --skip", "\n".join(lines))
-        self.assertIn("/worklog", "\n".join(lines))
+        self.assertIn("/scrat-worklog", "\n".join(lines))
         self.assertEqual(daily.start_lines(self.project(), self.cfg, TODAY, "compact", "scrat tasks"), [])
         daily.mark("test", TODAY, "skip")
         self.assertEqual(daily.start_lines(self.project(), self.cfg, TODAY, "startup", "scrat tasks"), [])

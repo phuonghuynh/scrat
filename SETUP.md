@@ -114,14 +114,17 @@ Check: `scrat doctor memory` passes, and `scrat memory test` ends with no error.
 scrat install
 ```
 
-This is a preview: it changes nothing. Show its lines to the user: the hooks for `~/.claude/settings.json`, the
-links of the skills, and the recall rule for the global rules. When the user agrees, run:
+This is a preview: it changes nothing. Show its lines to the user: the hooks and `SCRAT_HOME` for
+`~/.claude/settings.json`, the links of the skills (`scrat-worklog`, `scrat-docs`, `scrat-fix-notes`), and the
+recall rule for the global rules. When the user agrees, run:
 
 ```sh
 scrat install --apply
 ```
 
 - The install makes a backup of `settings.json` first (`settings.json.scrat.bak`). It keeps all other hooks.
+- `SCRAT_HOME` in the `env` of `settings.json` names the notes repo: each `scrat` command of the agent then finds
+  it from any folder.
 - A skill that differs from the copy in `agents/` is not replaced. Add `--replace` only when the user agrees: the
   old copy goes to `~/.claude/scrat-backup/`.
 
@@ -189,16 +192,19 @@ of step 5. Do each part only when the user asks for it.
    ```
 
    Then `scrat eval --dry-run`. Without `--dry-run`, it adds one row to `eval/results.md`.
-2. The judge: set `channel` in the `[judge]` table of `scrat.toml`. `claude-cli` uses the Claude Code login of
-   the user. `claude-api` needs an Anthropic key (`credential` names it) and the extra: add `extras = ["quality"]` to
-   `[kit]`, then install again with `uv tool install --force "scrat[quality] @ git+https://github.com/phuonghuynh/scrat@vX.Y.Z"`.
-   Tell the user that the judge sends note text to Anthropic. Then `scrat judge candidates`: the user labels each
-   item of `eval/judge-gate.toml` as `ok`, `stale` or `wrong`, and `scrat judge gate` checks the judge.
+2. The judge: tell the user that the judge sends note text to Anthropic, and ask which channel. `claude-cli` uses
+   the Claude Code login of the user: `scrat judge setup --channel claude-cli`. `claude-api` needs an Anthropic key
+   and the extra: add `extras = ["quality"]` to `[kit]`, install again with
+   `uv tool install --force "scrat[quality] @ git+https://github.com/phuonghuynh/scrat@vX.Y.Z"`, then
+   `scrat creds run NAME -- scrat judge setup --channel claude-api --credential NAME`. The setup makes one test call
+   and adds the gate candidates: the user labels each item of `eval/judge-gate.toml` as `ok`, `stale` or `wrong`,
+   and `scrat judge gate` checks the judge.
 3. Langfuse: the user adds a credential with the keys of `scrat trace --help` (`scrat creds add` in a terminal), and
    you set its name as `credential` in a `[trace]` table of `scrat.toml`. Then
    `scrat creds run NAME -- scrat trace up` and `scrat creds run NAME -- scrat trace export`. The UI is at
    http://localhost:3100.
 4. Each week: `scrat creds run NAMES -- scrat quality weekly`, with the names of the judge and Langfuse credentials.
+   With a worklog, the run adds its "Quality weekly" task, and `/scrat-worklog` runs it on its date.
 
 Check: `scrat eval --dry-run` shows recall@5, and `scrat trace ps` lists the Langfuse containers.
 

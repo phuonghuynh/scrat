@@ -67,12 +67,20 @@ def parser():
     evaluated.add_argument("--dry-run", action="store_true", help="print only: no row in eval/results.md, no send")
     judged = commands.add_parser("judge", help="the verdict judge: a rule, then the model of the [judge] channel "
                                  "(off by default); sample (default), candidates, gate")
-    judged.add_argument("action", nargs="?", default="sample", choices=["sample", "candidates", "gate"])
+    judged.add_argument("action", nargs="?", default="sample", choices=["sample", "candidates", "gate", "setup"],
+                        help="setup: write the [judge] table (--channel), one test call, the gate candidates")
     judged.add_argument("--channel", choices=["off", "claude-api", "claude-cli"],
                         help="sample, gate: the judge channel of this run (default: SCRAT_JUDGE_CHANNEL, else the "
-                             "[judge] table); claude-cli uses the Claude Code login, no API key")
+                             "[judge] table); setup: the channel to turn on; claude-cli uses the Claude Code login, "
+                             "no API key")
     judged.add_argument("--limit", type=int, default=20, help="sample: at most this many verdicts")
     judged.add_argument("--dry-run", action="store_true", help="sample, gate: print only, no quality log row, no send")
+    judged.add_argument("--credential", default="", help="setup, claude-api: the scrat creds name of the API key")
+    judged.add_argument("--local", action="store_true", help="setup: write scrat.local.toml (this device only)")
+    judged.add_argument("--no-test", action="store_true", help="setup: no test call")
+    publish = commands.add_parser("publish", help="commit and push the notes, the logs and eval/results.md to the "
+                                  "private origin of the notes repo")
+    publish.add_argument("--dry-run", action="store_true", help="list the files; no commit, no push")
     quality = commands.add_parser("quality", help="the memory quality loop: weekly runs pull, export, eval, report, "
                                   "judge, the clean-up plans and the worklog tasks")
     quality.add_argument("action", choices=["weekly"])
@@ -196,12 +204,23 @@ def main(argv=None):
         if args.command == "eval":
             print(quality.evaluate(home, cfg, args.note, args.dry_run))
             return 0
+        if args.command == "judge" and args.action == "setup":
+            from . import judge_setup
+            if not args.channel:
+                raise SystemExit("Give --channel: claude-cli (the Claude Code login) or claude-api (an API key).")
+            lines, code = judge_setup.run(home, args.channel, args.credential, args.local, test=not args.no_test)
+            print("\n".join(lines))
+            return code
         if args.command == "judge":
             print(quality.judge(cfg, args.action, args.limit, args.dry_run, args.channel))
             return 0
         if args.command == "quality":
             return quality.weekly(home, args.dry_run)
         return quality.trace(home, args.action, args.since, args.all, args.dry_run, args.apply)
+    if args.command == "publish":
+        from . import publish
+        print("\n".join(publish.run(home, args.dry_run)))
+        return 0
     if args.command == "freshness":
         from . import freshness
         print(freshness.run(cfg, args.repo)[1])

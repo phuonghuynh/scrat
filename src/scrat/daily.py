@@ -5,7 +5,7 @@
   today, agent to-dos, docs reviews due) and the state file has no answer of today. The agent asks the owner in its
   first reply. `scrat tasks daily` writes `run`, `scrat tasks daily --skip` writes `skip`; with no answer, the next session
   of the day asks again. No ask after a compaction.
-- `scrat tasks daily` prints one numbered table of the due work of every repo of the org. The skill worklog
+- `scrat tasks daily` prints one numbered table of the due work of every repo of the org. The skill scrat-worklog
   (agents/claude/skills/) runs it, does the items that the owner picks and closes each finished item.
 - The start hook part reads files only: the worklog read copy, the agent-todo state file and the docs boards.
 """
@@ -25,7 +25,7 @@ from . import worklog
 TITLE = 90
 COMMENT_TITLE = 160         # a closed issue row holds its title and the last comment of the owner
 STATE_NAME = "daily-review.json"
-REVIEW_CLOSE = "docs-lifecycle review, then T reviews --apply"
+REVIEW_CLOSE = "scrat-docs review, then T reviews --apply"
 
 
 @dataclass
@@ -184,10 +184,10 @@ def start_lines(project, cfg, today, source, cli):
     return [f"Daily review of the org {org} (asked once a day on this device; no answer yet today): {phrase(n)}, in "
             f"{repos} repos. In your first reply, ask the owner once with AskUserQuestion, then go on with the "
             "request. The options:",
-            '- "Run /worklog now": invoke the skill worklog.',
+            '- "Run /scrat-worklog now": invoke the skill scrat-worklog.',
             '- "Ask in the next session": change nothing.',
             f'- "Skip today": run {cli} --org {org} daily --skip.',
-            "The owner can type /worklog at any time."]
+            "The owner can type /scrat-worklog at any time."]
 
 
 def checkout_of(cfg, org, repo):
