@@ -70,6 +70,12 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(git(self.home, "status", "--porcelain"), "M scrat.toml")
         self.assertIn("Nothing to publish", publish.run(self.home, runner=self.runner)[0])
 
+    def test_a_home_with_no_origin_has_nothing_to_publish(self):
+        git(self.home, "remote", "remove", "origin")
+        with self.assertRaises(SystemExit) as stop:
+            publish.run(self.home, runner=self.runner)
+        self.assertIn("This home has no GitHub repo", str(stop.exception))
+
     def test_refuses_a_public_repo_and_another_origin(self):
         self.private = False
         with self.assertRaises(SystemExit) as stop:

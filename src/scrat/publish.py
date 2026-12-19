@@ -20,6 +20,9 @@ def git(home, *args, run=subprocess.run, **kwargs):
 def check_origin(home, run=subprocess.run):
     """SystemExit unless the push URL of origin is the private GitHub repo of the notes repo."""
     origin = git(home, "remote", "get-url", "--push", "origin", run=run).stdout.strip().removesuffix(".git")
+    if not origin:
+        raise SystemExit("This home has no GitHub repo (no origin), so there is nothing to publish to. To make its "
+                         "private repo: gh repo create LOGIN/.scrat --private --source HOME --remote origin --push.")
     view = run(["gh", "repo", "view", "--json", "url,isPrivate"], cwd=str(home), capture_output=True, text=True)
     try:
         repo = json.loads(view.stdout or "{}")

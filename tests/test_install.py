@@ -303,6 +303,14 @@ class InitTest(unittest.TestCase):
             self.assertIn("is public", str(stop.exception))
             self.assertFalse((Path(tmp) / "m").exists())                       # nothing written
 
+    def test_no_repo_still_gets_the_owner_rule(self):
+        gh = FakeGh()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, GIT_ENV):
+            init.init(Path(tmp) / "n", False, gh, which)                          # --no-repo, with a gh login
+            self.assertFalse(any(c[:3] in (["gh", "repo", "create"], ["gh", "repo", "view"]) for c in gh.calls))
+            shared = tomllib.loads((Path(tmp) / "n" / "scrat.toml").read_text(encoding="utf-8"))
+            self.assertEqual(shared["remotes"], {"github.com/example-owner": "personal"})
+
     def test_no_gh_login_gives_a_local_home(self):
         gh = FakeGh(login=None)
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, GIT_ENV):
