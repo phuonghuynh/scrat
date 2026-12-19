@@ -1,0 +1,67 @@
+# scrat
+
+Memory and guard rails for coding agents, kept in git.
+
+scrat gives Claude Code a memory in a private git repo that you own. The notes are Markdown files. Each device
+pulls them and builds a local search index. Hooks give the agent the right notes at the start of a session. They
+also stop the agent before it reads a secret file, or ends a task with no log.
+
+> Status: in development (v0.0.x). The parts arrive one at a time. v0.1.0 is the first release. Commands can
+> change before v1.0.
+
+## What you get
+
+| You get | How it works |
+| --- | --- |
+| Memory across sessions and devices | Markdown notes in your private git repo. [Basic Memory](https://github.com/basicmachines-co/basic-memory) indexes them in a local Docker container (PostgreSQL 16 + pgvector). The agent uses the MCP tools `bm_search`, `bm_read` and `bm_write` |
+| The right context, with no prompt | A `SessionStart` hook adds the notes of the current repo: its index note, design notes, due tasks and open decisions. A `PreCompact` hook keeps decisions, note paths and task IDs in the compact summary |
+| No lost work | A `Stop` hook blocks the end of a turn when files changed and no task log exists |
+| Secrets stay out of the chat | A `PreToolUse` guard denies reads of protected files and SSH commands to the hosts that you list. It is a second net, not a security boundary |
+| Keys for one command only | `scrat creds run NAME -- CMD`: a SOPS + age store in git. The keys go only to the environment of `CMD`, and its output shows them as `***`. You approve each run, or one name for the day |
+| One setup on each device | The first session of the day pulls the notes repo and installs the hooks, skills and `CLAUDE.md` again (symlink, junction or copy). Tested on macOS and Windows |
+| Tasks with a history | A worklog on a GitHub Project: `scrat tasks log`, `add`, `done`. The agent reads a Markdown copy |
+| Measured memory (optional, v0.2) | Search tests (recall@5, MRR), a check for notes that no longer match the code, and a judge for stale notes. The judge is off until you choose a channel |
+
+scrat has no server and no telemetry. Logs keep paths, versions and counts, never prompt text.
+
+## Quick start: let your agent set it up
+
+Open Claude Code in any folder and paste this prompt:
+
+```text
+Set up scrat on this machine. Read
+https://github.com/phuonghuynh/scrat/blob/main/SETUP.md and do each step in order.
+Ask me before you create a repo, install a tool, or change my Claude Code settings.
+At the end, run `scrat doctor` and show me the result.
+```
+
+## Requirements
+
+macOS, Linux, or Windows with Git Bash. Git, [uv](https://docs.astral.sh/uv/),
+[GitHub CLI](https://cli.github.com/), Docker and Claude Code.
+
+## Manual setup
+
+```sh
+uv tool install git+https://github.com/phuonghuynh/scrat@v0.1.0
+scrat init ~/agent-memory   # your private notes repo and scrat.toml
+scrat memory up             # the local search container
+scrat install               # hooks and agent files for Claude Code
+scrat doctor                # checks each part
+```
+
+scrat is not on PyPI or npm. A package named `scrat` there is a different project. Install only from this repo.
+
+## Privacy
+
+- Your notes, logs and config stay in your private repo.
+- `scrat init` refuses a public notes repo.
+- The judge is off by default. When you turn it on, it sends note text to Anthropic only.
+
+## The name
+
+A squirrel that never lets go of its acorn. Our acorn is code.
+
+## License
+
+Apache-2.0. Report a security problem as `SECURITY.md` tells you.

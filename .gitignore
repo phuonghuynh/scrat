@@ -1,0 +1,10 @@
+# Private docs repo, cloned here. Never commit it to the kit.
+/docs/
+# Local temporary files
+.ignoreme/
+# Python and uv
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+build/
