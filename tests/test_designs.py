@@ -7,10 +7,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import importlib.util
 import unittest
 
-HERE = Path(__file__).resolve().parent
 from scrat import designs
 from scrat import repo_map
 
@@ -149,7 +147,6 @@ class PartTest(unittest.TestCase):
         self.assertEqual(designs.part(self.project("grp/app"), {"docs": 5}, date(2026, 12, 15)), ("", 0))
 
 
-@unittest.skipUnless(importlib.util.find_spec("scrat.agent_hook"), "the hook command moves in S5")
 class StartHookTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -169,9 +166,10 @@ class StartHookTest(unittest.TestCase):
 
     def run_start(self, today, source="startup"):
         env = {**os.environ, "SCRAT_TODAY": today, "SCRAT_LOG_DIR": str(self.root / "logs"),
-               "SCRAT_NO_PULL": "1", "SCRAT_STATE_DIR": str(self.root / "state"),
-               "SCRAT_MAP": str(self.map), "SCRAT_LOCAL_MAP": str(self.local)}
-        out = subprocess.run([sys.executable, str(HERE / "agent_hook.py"), "start"], capture_output=True, text=True,
+               "SCRAT_NO_PULL": "1", "SCRAT_NO_SYNC": "1", "SCRAT_STATE_DIR": str(self.root / "state"),
+               "SCRAT_HOME": str(self.root / "home"), "SCRAT_MAP": str(self.map), "SCRAT_LOCAL_MAP": str(self.local),
+               "CLAUDE_CONFIG_DIR": str(self.root / "claude")}
+        out = subprocess.run([sys.executable, "-m", "scrat", "hook", "start"], capture_output=True, text=True,
                              input=json.dumps({"cwd": str(self.repo), "source": source, "session_id": "s"}), env=env)
         self.assertEqual(out.returncode, 0, out.stderr)
         return out.stdout

@@ -3,6 +3,7 @@
 `--home PATH` names the notes repo for this run. It sets SCRAT_HOME before a part loads its config.
 """
 import argparse
+from datetime import date
 import json
 import os
 from pathlib import Path
@@ -49,14 +50,23 @@ def parser():
     sync.add_argument("--apply-only", action="store_true", help="no pull: set up only, print JSON")
 
     commands.add_parser("tasks", help="the task calendar and the GitHub worklog: log, add, done, move, list, pull, daily, reviews, todos (scrat tasks --help)")
+    commands.add_parser("hook", help="the Claude Code hooks (start, precompact, postcompact, guard, record, finish), "
+                        "and the tools ack, verdict, fix, clean (scrat hook --help)")
     commands.add_parser("creds", help="credentials for agents: run, ssh, list, check, grants, add, key-* (scrat creds --help)")
+
+    fresh = commands.add_parser("freshness", help="check the notes against the code and docs (read only)")
+    fresh.add_argument("--repo", metavar="KEY", help="only the notes of this repo, such as github.com/owner/name")
+    report = commands.add_parser("recall-report", help="the weekly report of the context trace (read only)")
+    report.add_argument("--since", type=date.fromisoformat, metavar="YYYY-MM-DD", help="default: 7 days ago")
+    links = commands.add_parser("check-links", help="check the links and decision records of docs repos (read only)")
+    links.add_argument("folders", nargs="*", type=Path, help="docs folders (default: each repo of the [docs] table)")
 
     doctor = commands.add_parser("doctor", help="check the parts of scrat on this device (read only)")
     doctor.add_argument("part", nargs="?", choices=["tools", "config", "memory", "hooks"], help="only this part")
     return top
 
 
-PASS = ("creds", "tasks")              # commands with their own options: argparse here would read them
+PASS = ("creds", "tasks", "hook")      # commands with their own options: argparse here would read them
 
 
 def split_creds(argv):
@@ -76,6 +86,9 @@ def main(argv=None):
             from . import tasks
             tasks.main(split[2])
             return 0
+        if split[1] == "hook":
+            from . import agent_hook
+            return agent_hook.main(split[2])
         from . import creds
         creds.main(["scrat creds", *split[2]])
         return 0
@@ -94,6 +107,9 @@ def main(argv=None):
         text, code = doctor.run(args.part)
         print(text)
         return code
+    if args.command == "check-links":
+        from . import check_links
+        return check_links.main(args.folders)
     from . import repo_map
     home = repo_map.ROOT
     if args.command == "install":
@@ -110,6 +126,14 @@ def main(argv=None):
             print(device_sync.note({}) or "scrat sync: nothing new")
         return 0
     cfg, _ = repo_map.load_maps()
+    if args.command == "freshness":
+        from . import freshness
+        print(freshness.run(cfg, args.repo)[1])
+        return 0
+    if args.command == "recall-report":
+        from . import recall_report
+        print(recall_report.run(cfg, args.since))
+        return 0
     if args.command == "register":
         from . import register
         print("\n".join(register.run(home, cfg, args.apply, repo=args.repo, remote=args.remote, docs=args.doc,

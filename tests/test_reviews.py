@@ -109,6 +109,9 @@ class ReviewsTest(unittest.TestCase):
         line = reviews.start_line(project, {}, [("app-docs", self.app / "docs")])
         self.assertIn("The owner closed 1 review tasks of app whose proposals are still Live (New and alone)", line)
         self.assertIn("Board reviews of app differ from the worklog (1 to move, 1 to close)", line)
+        self.assertIn("run scrat tasks reviews to read", line)
+        line = reviews.start_line(project, {}, [("app-docs", self.app / "docs")], 'scrat --home "/h" tasks')
+        self.assertIn('then scrat --home "/h" tasks reviews --apply', line)
         (self.app / "docs" / "proposals" / "index.md").write_text("# Proposals board\n", encoding="utf-8")
         self.assertIn("(3 to close)", reviews.start_line(project, {}, [("app-docs", self.app / "docs")]))
 

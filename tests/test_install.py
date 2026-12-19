@@ -178,11 +178,15 @@ class InitTest(unittest.TestCase):
             folder = Path(tmp) / "notes"
             lines = init.init(folder)
             self.assertIn("Next: scrat --home", lines[-1])
-            for name in ("scrat.toml", "scrat.local.toml", ".gitignore", "knowledge/.gitkeep"):
+            for name in ("scrat.toml", "scrat.local.toml", ".gitignore", "knowledge/.gitkeep",
+                         "agents/claude/skills/docs-lifecycle/SKILL.md",
+                         "agents/claude/skills/docs-lifecycle/record-template.md",
+                         "agents/claude/skills/fix-flagged-notes/SKILL.md"):
                 self.assertTrue((folder / name).is_file(), name)
             tracked = subprocess.run(["git", "-C", str(folder), "ls-files"], capture_output=True, text=True).stdout
             self.assertNotIn("scrat.local.toml", tracked)                       # the device file stays local
             self.assertIn("scrat.toml", tracked)
+            self.assertIn("agents/claude/skills/fix-flagged-notes/SKILL.md", tracked)
             with self.assertRaises(SystemExit):
                 init.init(folder)
 

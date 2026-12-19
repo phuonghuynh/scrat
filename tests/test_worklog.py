@@ -242,7 +242,8 @@ class WorklogTest(unittest.TestCase):
             self.assertFalse(wl.start_background_pull(self.root))  # a pull started less than 10 min ago
             self.assertIsNone(wl.copy_note())
             wl.write_stamp(ok=False, error="HTTP 401")
-            self.assertIn("HTTP 401", wl.copy_note())
+            self.assertIn("HTTP 401). Run scrat tasks pull.", wl.copy_note())
+            self.assertIn('Run scrat --home "/h" tasks pull.', wl.copy_note(cli='scrat --home "/h" tasks'))
             wl.write_stamp(ok=True, error="", pulled=time.time() - 2 * 86400)
             self.assertIn("The task copy is from", wl.copy_note())
         finally:

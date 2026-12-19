@@ -490,11 +490,12 @@ def start_background_pull(home, now=None):
     return True
 
 
-def copy_note(now=None):
-    """One line for the start hook when the last pull failed or the copy is old; else None."""
+def copy_note(now=None, cli="scrat tasks"):
+    """One line for the start hook when the last pull failed or the copy is old; else None. cli: the tasks command
+    that the line names."""
     now, stamp = now or time.time(), read_stamp()
     if stamp.get("ok") is False:
-        return f"The last worklog pull failed ({str(stamp.get('error', ''))[:150]}). Run scrat tasks pull."
+        return f"The last worklog pull failed ({str(stamp.get('error', ''))[:150]}). Run {cli} pull."
     if stamp.get("pulled") and now - stamp["pulled"] > STALE_AFTER:
-        return f"The task copy is from {datetime.fromtimestamp(stamp['pulled']):%Y-%m-%d %H:%M}. Run scrat tasks pull."
+        return f"The task copy is from {datetime.fromtimestamp(stamp['pulled']):%Y-%m-%d %H:%M}. Run {cli} pull."
     return None

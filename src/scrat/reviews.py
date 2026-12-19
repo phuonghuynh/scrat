@@ -148,8 +148,9 @@ def blocking_row(cfg, repo, title):
     return next((r for r in rows if r.repo == repo and same(title, r.title)), None)
 
 
-def start_line(project, cfg, checkouts):
-    """One start hook line when the board of this repo and its review tasks differ; '' otherwise. No git."""
+def start_line(project, cfg, checkouts, cli="scrat tasks"):
+    """One start hook line when the board of this repo and its review tasks differ; '' otherwise. No git.
+    cli: the tasks command that the line names (the start hook gives the form with --home)."""
     if not project.calendar or project.org in (None, "skip"):
         return ""
     rows = [r for _, root in checkouts for board in [designs.board_path(root)] if board
@@ -167,14 +168,14 @@ def start_line(project, cfg, checkouts):
     if docs:
         names = "; ".join(f.title[:60] for f in docs[:3]) + (" …" if len(docs) > 3 else "")
         lines.append(f"The owner closed {len(docs)} review tasks of {project.name} whose proposals are still Live "
-                     f"({names}), label docs-review-due. The close approves the review: run scrat tasks reviews to read "
+                     f"({names}), label docs-review-due. The close approves the review: run {cli} reviews to read "
                      "the comments of each issue, do the action that they ask for (review and delete or trim the "
-                     "proposal, postpone, hold or drop), then scrat tasks reviews --apply. Commits still need the owner.")
+                     f"proposal, postpone, hold or drop), then {cli} reviews --apply. Commits still need the owner.")
     count = {k: sum(f.kind == k for f in fixes) for k in ("add", "move", "close")}
     parts = ", ".join(f"{n} to {k}" for k, n in count.items() if n)
     if parts:
         lines.append(f"Board reviews of {project.name} differ from the worklog ({parts}). The board wins: run "
-                     "scrat tasks reviews, then reviews --apply.")
+                     f"{cli} reviews, then reviews --apply.")
     return "\n".join(lines)
 
 

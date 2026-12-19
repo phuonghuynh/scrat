@@ -20,7 +20,7 @@ also stop the agent before it reads a secret file, or ends a task with no log.
 | Keys for one command only | `scrat creds run NAME -- CMD`: a SOPS + age store in git. The keys go only to the environment of `CMD`, and its output shows them as `***`. You approve each run, or one name for the day |
 | One setup on each device | The first session of the day pulls the notes repo and installs the hooks, skills and `CLAUDE.md` again (symlink, junction or copy). Tested on macOS and Windows |
 | Tasks with a history | A worklog on a GitHub Project: `scrat tasks log`, `add`, `done`. The agent reads a Markdown copy |
-| Measured memory (optional, v0.2) | Search tests (recall@5, MRR), a check for notes that no longer match the code, and a judge for stale notes. The judge is off until you choose a channel |
+| Notes that stay true | `scrat freshness` finds notes whose links, code paths or dates no longer match the code and docs. The agent marks each note that it read as ok, stale or wrong; `scrat recall-report` lists the notes to fix first. v0.2 adds search tests (recall@5, MRR) and a judge for stale notes, off until you choose a channel |
 
 scrat has no server and no telemetry. Logs keep paths, versions and counts, never prompt text.
 

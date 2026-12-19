@@ -1,6 +1,7 @@
 """`scrat init FOLDER [--repo OWNER/NAME]`: make a new notes repo.
 
-It writes scrat.toml, scrat.local.toml (git-ignored), .gitignore and an empty knowledge/ folder, then makes the
+It writes scrat.toml, scrat.local.toml (git-ignored), .gitignore, an empty knowledge/ folder and the agent files
+that come with scrat (agents/: the skills docs-lifecycle and fix-flagged-notes, yours to change), then makes the
 first commit on the branch main. With --repo it makes a private GitHub repo with gh and pushes. It refuses a folder
 that is not empty, and a GitHub repo that exists already: clone that one instead.
 """
@@ -25,6 +26,7 @@ compose_project = "scrat-memory"        # the Docker Compose project of the sear
 channel = "off"                         # off, claude-api or claude-cli: off sends no note text to a model
 """
 GITIGNORE = "scrat.local.toml\ntasks.local/\n.ignoreme/\n"
+AGENTS = Path(__file__).resolve().parent / "agents"         # the agent files that come with scrat
 
 
 def init(folder, repo=None, run=subprocess.run, which=shutil.which):
@@ -41,6 +43,7 @@ def init(folder, repo=None, run=subprocess.run, which=shutil.which):
     (folder / "scrat.toml").write_text(SHARED, encoding="utf-8")
     (folder / "scrat.local.toml").write_text(local_text(folder), encoding="utf-8")
     (folder / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    shutil.copytree(AGENTS, folder / "agents", ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
     lines = [f"New notes repo: {folder}"]
     git = ["git", "-C", str(folder)]
     run([*git, "init", "-q", "-b", "main"], check=True)
