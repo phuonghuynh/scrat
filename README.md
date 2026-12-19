@@ -44,10 +44,10 @@ macOS, Linux, or Windows with Git Bash. Git, [uv](https://docs.astral.sh/uv/),
 
 ```sh
 uv tool install git+https://github.com/phuonghuynh/scrat@v0.1.0
-scrat init ~/agent-memory   # your private notes repo and scrat.toml
-scrat memory up             # the local search container
-scrat install               # hooks and agent files for Claude Code
-scrat doctor                # checks each part
+scrat init ~/agent-memory --repo YOU/agent-memory   # your notes repo, private on GitHub
+scrat memory up --client claude   # the local search stack and its MCP server
+scrat install --apply             # hooks, agent files and the recall rule
+scrat doctor                      # checks each part
 ```
 
 scrat is not on PyPI or npm. A package named `scrat` there is a different project. Install only from this repo.

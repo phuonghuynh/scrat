@@ -3,6 +3,7 @@
 `--home PATH` names the notes repo for this run. It sets SCRAT_HOME before a part loads its config.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import sys
@@ -16,14 +17,39 @@ def parser():
     top.add_argument("--home", type=Path, help="the notes repo (default: SCRAT_HOME, else the nearest folder "
                      "upward with scrat.toml, else ~/agent-memory)")
     commands = top.add_subparsers(dest="command", metavar="COMMAND")
+
+    init = commands.add_parser("init", help="make a new notes repo (and a private GitHub repo with --repo)")
+    init.add_argument("folder", type=Path, help="a new or empty folder")
+    init.add_argument("--repo", metavar="OWNER/NAME", help="make this private GitHub repo with gh and push")
+
     memory = commands.add_parser("memory", help="the local search stack: Basic Memory in Docker, and its MCP server")
     memory.add_argument("action", choices=["up", "index", "test", "mcp"],
                         help="up: start, index, register; index: index the notes again; test: the smoke test; "
                              "mcp: the MCP server over stdio (clients start it)")
     memory.add_argument("--client", choices=["claude", "codex", "both", "none"], default="none",
                         help="up: register the MCP server in this client (default: none)")
+
+    install = commands.add_parser("install", help="the hooks, agent files and recall rule on this device "
+                                  "(a preview without --apply)")
+    install.add_argument("--apply", action="store_true", help="write; without it, a preview only")
+    install.add_argument("--replace", action="store_true", help="replace an agent file that differs (backup first)")
+    install.add_argument("--remove", action="store_true", help="take the scrat hooks and the links out")
+    install.add_argument("--import", dest="import_home", action="store_true",
+                         help="copy the agent files of this device into agents/ of the notes repo once")
+
+    register = commands.add_parser("register", help="write the index note of a source repo (a preview without --apply)")
+    register.add_argument("--repo", default=".", help="a folder in the source checkout (default: .)")
+    register.add_argument("--remote", help="the remote to use (default: upstream, else origin)")
+    register.add_argument("--doc", action="append", default=[], help="a Markdown doc of the checkout to link")
+    register.add_argument("--note", action="append", default=[], help="a note under knowledge/ to link")
+    register.add_argument("--copy-docs", action="store_true", help="also copy the docs into the note folder")
+    register.add_argument("--apply", action="store_true", help="write and index; without it, a preview only")
+
+    sync = commands.add_parser("sync", help="pull the notes repo and set up this device now")
+    sync.add_argument("--apply-only", action="store_true", help="no pull: set up only, print JSON")
+
     doctor = commands.add_parser("doctor", help="check the parts of scrat on this device (read only)")
-    doctor.add_argument("part", nargs="?", choices=["tools", "config", "memory"], help="only this part")
+    doctor.add_argument("part", nargs="?", choices=["tools", "config", "memory", "hooks"], help="only this part")
     return top
 
 
@@ -34,21 +60,45 @@ def main(argv=None):
     if args.command is None:
         parser().print_help()
         return 0
+    if args.command == "init":
+        from . import init
+        print("\n".join(init.init(args.folder, args.repo)))
+        return 0
     if args.command == "doctor":
         from . import doctor
         text, code = doctor.run(args.part)
         print(text)
         return code
-    from . import memory, repo_map
+    from . import repo_map
+    home = repo_map.ROOT
+    if args.command == "install":
+        from . import install
+        print("\n".join(install.run(home, repo_map.LOCAL_MAP, args.apply, args.replace, args.remove,
+                                    args.import_home)))
+        return 0
+    if args.command == "sync":
+        from . import device_sync
+        if args.apply_only:
+            print(json.dumps({"applied": device_sync.apply(home, repo_map.LOCAL_MAP)}))
+        else:
+            device_sync.run(home)
+            print(device_sync.note({}) or "scrat sync: nothing new")
+        return 0
     cfg, _ = repo_map.load_maps()
+    if args.command == "register":
+        from . import register
+        print("\n".join(register.run(home, cfg, args.apply, repo=args.repo, remote=args.remote, docs=args.doc,
+                                     notes=args.note, copy_docs=args.copy_docs)))
+        return 0
+    from . import memory
     if args.action == "mcp":
-        return memory.mcp(repo_map.ROOT, cfg)
+        return memory.mcp(home, cfg)
     if args.action == "up":
-        print("\n".join(memory.up(repo_map.ROOT, cfg, args.client)))
+        print("\n".join(memory.up(home, cfg, args.client)))
     elif args.action == "index":
-        memory.index(repo_map.ROOT, cfg)
+        memory.index(home, cfg)
     else:
-        memory.smoke(repo_map.ROOT, cfg)
+        memory.smoke(home, cfg)
     return 0
 
 

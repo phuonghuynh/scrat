@@ -1,0 +1,62 @@
+"""`scrat init FOLDER [--repo OWNER/NAME]`: make a new notes repo.
+
+It writes scrat.toml, scrat.local.toml (git-ignored), .gitignore and an empty knowledge/ folder, then makes the
+first commit on the branch main. With --repo it makes a private GitHub repo with gh and pushes. It refuses a folder
+that is not empty, and a GitHub repo that exists already: clone that one instead.
+"""
+from pathlib import Path
+import shutil
+import subprocess
+
+from .install import local_text
+
+SHARED = """# scrat config, in git: the same on every device. The folders of one device go to scrat.local.toml.
+
+[orgs.personal]
+calendar = "knowledge/tasks/personal"   # the task calendar of this org
+
+[remotes]                               # "host/owner" or "host" = an org key, or "skip" for no task trace
+# "github.com/your-company" = "work"
+
+[memory]
+compose_project = "scrat-memory"        # the Docker Compose project of the search stack
+
+[judge]
+channel = "off"                         # off, claude-api or claude-cli: off sends no note text to a model
+"""
+GITIGNORE = "scrat.local.toml\ntasks.local/\n.ignoreme/\n"
+
+
+def init(folder, repo=None, run=subprocess.run, which=shutil.which):
+    folder = Path(folder).expanduser().resolve()
+    if folder.exists() and any(folder.iterdir()):
+        raise SystemExit(f"{folder} is not empty. Give a new folder, or run `scrat install` in a notes repo.")
+    if repo:
+        if not which("gh"):
+            raise SystemExit("Install the GitHub CLI (gh) and log in, or run without --repo.")
+        if run(["gh", "repo", "view", repo], capture_output=True, text=True).returncode == 0:
+            raise SystemExit(f"{repo} exists. Clone it (gh repo clone {repo} {folder}), then run `scrat install`.")
+    (folder / "knowledge").mkdir(parents=True)
+    (folder / "knowledge" / ".gitkeep").write_text("", encoding="utf-8")
+    (folder / "scrat.toml").write_text(SHARED, encoding="utf-8")
+    (folder / "scrat.local.toml").write_text(local_text(folder), encoding="utf-8")
+    (folder / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    lines = [f"New notes repo: {folder}"]
+    git = ["git", "-C", str(folder)]
+    run([*git, "init", "-q", "-b", "main"], check=True)
+    run([*git, "add", "-A"], check=True)
+    if run([*git, "commit", "-q", "-m", "scrat init"], capture_output=True, text=True).returncode != 0:
+        lines.append("No commit: set your git name and email (git config --global user.name/user.email), then "
+                     "commit by hand.")
+        return lines
+    if repo:
+        run(["gh", "repo", "create", repo, "--private", "--source", str(folder), "--remote", "origin", "--push"],
+            check=True)
+        view = run(["gh", "repo", "view", repo, "--json", "isPrivate", "-q", ".isPrivate"], capture_output=True,
+                   text=True)
+        if view.stdout.strip() != "true":
+            raise SystemExit(f"{repo} is not private. Make it private now: gh repo edit {repo} --visibility private "
+                             "--accept-visibility-change-consequences")
+        lines.append(f"Private GitHub repo: {repo}")
+    lines.append(f"Next: scrat --home {folder} memory up --client claude")
+    return lines

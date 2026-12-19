@@ -1,15 +1,15 @@
 """`scrat doctor [part]`: one report on the parts of scrat on this device. Read only.
 
 Parts: tools (git, uv, gh and its login, docker, claude), config (the home, its config files, the notes folder),
-memory (the Docker daemon, the search container, the MCP server in Claude Code). Each row is ok, FAIL or skip, with
-the fix for a FAIL. The exit code is 1 when a row fails.
+memory (the Docker daemon, the search container, the MCP server in Claude Code), hooks (the Claude Code hooks and the
+agent files). Each row is ok, FAIL or skip, with the fix for a FAIL. The exit code is 1 when a row fails.
 """
 from pathlib import Path
 import shutil
 import subprocess
 import tomllib
 
-PARTS = ("tools", "config", "memory")
+PARTS = ("tools", "config", "memory", "hooks")
 TOOLS = {"git": "https://git-scm.com/downloads", "uv": "https://docs.astral.sh/uv/getting-started/installation/",
          "gh": "https://cli.github.com/", "docker": "https://docs.docker.com/get-docker/",
          "claude": "https://docs.claude.com/en/docs/claude-code/setup"}
@@ -80,6 +80,21 @@ def memory(home, cfg, run=subprocess.run, which=shutil.which):
     return rows
 
 
+def hooks(home, local_map):
+    from . import agent_files, hook_setup
+    if not hook_setup.ready():
+        return [("hooks", "Claude Code hooks", None, "skip: this version of scrat has no hook command yet")]
+    missing = hook_setup.drift(home, local_map)
+    rows = [("hooks", "Claude Code hooks", "hooks" not in missing,
+             "installed" if "hooks" not in missing else "run: scrat install --apply")]
+    agents = Path(home) / "agents"
+    if agents.is_dir():
+        off = agent_files.drift(agents)
+        rows.append(("hooks", "agent files", not off, "in step" if not off else
+                     f"{len(off)} not in step ({', '.join(f'{n} {s}' for _, n, s in off[:3])}): run scrat install"))
+    return rows
+
+
 def report(rows):
     """The text of the report and the exit code."""
     mark = {True: "ok", False: "FAIL", None: "skip"}
@@ -100,4 +115,6 @@ def run(part=None):
         rows += config(repo_map.ROOT, repo_map.MAP, repo_map.LOCAL_MAP)
     if part in (None, "memory"):
         rows += memory(repo_map.ROOT, cfg)
+    if part in (None, "hooks"):
+        rows += hooks(repo_map.ROOT, repo_map.LOCAL_MAP)
     return report(rows)
