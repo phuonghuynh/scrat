@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -160,6 +161,7 @@ class InstallTest(TempHome):
         with mock.patch.object(hook_setup, "ready", return_value=True):
             preview = install.run(self.notes, local)
             self.assertTrue(any(line.startswith("hook add     SessionStart") for line in preview))
+            self.assertEqual(sum("PostToolUse (in the background):" in line for line in preview), 1)
             self.assertEqual(json.loads((self.claude / "settings.json").read_text())["hooks"], {})
             install.run(self.notes, local, apply=True)
             settings = json.loads((self.claude / "settings.json").read_text())
@@ -170,6 +172,21 @@ class InstallTest(TempHome):
             self.assertFalse(any(line.startswith(("hook add", "hook remove")) for line in again))
             install.run(self.notes, local, apply=True, remove=True)
         self.assertEqual(json.loads((self.claude / "settings.json").read_text())["hooks"], {})
+
+
+class RuleTargetTest(unittest.TestCase):
+    def test_the_codex_file_only_on_a_device_with_codex(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            env = {"CLAUDE_CONFIG_DIR": str(base / "claude"), "CODEX_HOME": str(base / "codex")}
+            with mock.patch.dict(os.environ, env):
+                none = lambda name: None                                              # noqa: E731
+                self.assertEqual(install.rule_targets(base / "notes", none), [base / "claude" / "CLAUDE.md"])
+                self.assertEqual(install.rule_targets(base / "notes", lambda name: "/bin/codex")[1],
+                                 base / "codex" / "AGENTS.md")
+                (base / "codex").mkdir()
+                (base / "codex" / "AGENTS.override.md").write_text("x\n", encoding="utf-8")
+                self.assertEqual(install.rule_targets(base / "notes", none)[1], base / "codex" / "AGENTS.override.md")
 
 
 class InitTest(unittest.TestCase):
@@ -187,6 +204,8 @@ class InitTest(unittest.TestCase):
             self.assertNotIn("scrat.local.toml", tracked)                       # the device file stays local
             self.assertIn("scrat.toml", tracked)
             self.assertIn("agents/claude/skills/fix-flagged-notes/SKILL.md", tracked)
+            self.assertIn('# "github.com/your-company"', (folder / "scrat.toml").read_text(encoding="utf-8"))
+            self.assertNotIn('"github.com/example-owner"', (folder / "scrat.toml").read_text(encoding="utf-8"))
             with self.assertRaises(SystemExit):
                 init.init(folder)
 
@@ -204,6 +223,8 @@ class InitTest(unittest.TestCase):
             create = next(c for c in calls if c[:3] == ["gh", "repo", "create"])
             self.assertIn("--private", create)
             self.assertIn("Private GitHub repo: example-owner/notes", lines)
+            shared = tomllib.loads((Path(tmp) / "n" / "scrat.toml").read_text(encoding="utf-8"))
+            self.assertEqual(shared["remotes"], {"github.com/example-owner": "personal"})
             exists = lambda args, **kw: subprocess.CompletedProcess(args, 0, "", "")
             with self.assertRaises(SystemExit):
                 init.init(Path(tmp) / "m", "example-owner/notes", exists, which)

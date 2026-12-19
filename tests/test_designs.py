@@ -140,6 +140,11 @@ class PartTest(unittest.TestCase):
         cfg = {"work_root": str(self.root), "docs": {"tool": "grp/tool"}}
         self.assertEqual(designs.part(self.project("grp/tool"), cfg, date(2026, 10, 20)), ("", 0))
 
+    def test_no_december_line_with_no_board(self):
+        self.assertEqual(designs.part(self.project("grp/app"), {"work_root": str(self.root)}, date(2026, 12, 20)),
+                         ("", 0))
+        self.assertIn("December", designs.part(self.project("grp/app"), self.cfg, date(2026, 12, 20))[0])
+
     def test_a_bad_board_never_fails(self):
         (self.root / "grp/app/docs/proposals/index.md").write_bytes(b"\xff\xfe bad")
         text, _ = designs.part(self.project("grp/app"), self.cfg, date(2026, 12, 15))

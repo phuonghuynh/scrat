@@ -2,8 +2,9 @@
 
 It writes scrat.toml, scrat.local.toml (git-ignored), .gitignore, an empty knowledge/ folder and the agent files
 that come with scrat (agents/: the skills docs-lifecycle and fix-flagged-notes, yours to change), then makes the
-first commit on the branch main. With --repo it makes a private GitHub repo with gh and pushes. It refuses a folder
-that is not empty, and a GitHub repo that exists already: clone that one instead.
+first commit on the branch main. With --repo it makes a private GitHub repo with gh and pushes, and the rule
+"github.com/OWNER" = "personal" in [remotes]: the repos of that owner get the tasks and the finish check. It refuses a
+folder that is not empty, and a GitHub repo that exists already: clone that one instead.
 """
 from pathlib import Path
 import shutil
@@ -17,7 +18,7 @@ SHARED = """# scrat config, in git: the same on every device. The folders of one
 calendar = "knowledge/tasks/personal"   # the task calendar of this org
 
 [remotes]                               # "host/owner" or "host" = an org key, or "skip" for no task trace
-# "github.com/your-company" = "work"
+{owner_rule}# "github.com/your-company" = "work"
 
 [memory]
 compose_project = "scrat-memory"        # the Docker Compose project of the search stack
@@ -27,6 +28,12 @@ channel = "off"                         # off, claude-api or claude-cli: off sen
 """
 GITIGNORE = "scrat.local.toml\ntasks.local/\n.ignoreme/\n"
 AGENTS = Path(__file__).resolve().parent / "agents"         # the agent files that come with scrat
+
+
+def shared_text(repo=None):
+    """scrat.toml of a new notes repo. A remote key is lower case (repo_map.remote_key)."""
+    owner = repo.split("/")[0].lower() if repo else ""
+    return SHARED.format(owner_rule=f'"github.com/{owner}" = "personal"\n' if owner else "")
 
 
 def init(folder, repo=None, run=subprocess.run, which=shutil.which):
@@ -40,7 +47,7 @@ def init(folder, repo=None, run=subprocess.run, which=shutil.which):
             raise SystemExit(f"{repo} exists. Clone it (gh repo clone {repo} {folder}), then run `scrat install`.")
     (folder / "knowledge").mkdir(parents=True)
     (folder / "knowledge" / ".gitkeep").write_text("", encoding="utf-8")
-    (folder / "scrat.toml").write_text(SHARED, encoding="utf-8")
+    (folder / "scrat.toml").write_text(shared_text(repo), encoding="utf-8")
     (folder / "scrat.local.toml").write_text(local_text(folder), encoding="utf-8")
     (folder / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
     shutil.copytree(AGENTS, folder / "agents", ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
@@ -61,5 +68,5 @@ def init(folder, repo=None, run=subprocess.run, which=shutil.which):
             raise SystemExit(f"{repo} is not private. Make it private now: gh repo edit {repo} --visibility private "
                              "--accept-visibility-change-consequences")
         lines.append(f"Private GitHub repo: {repo}")
-    lines.append(f"Next: scrat --home {folder} memory up --client claude")
+    lines.append(f'Next: scrat --home "{folder.as_posix()}" memory up --client claude')
     return lines

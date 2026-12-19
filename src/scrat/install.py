@@ -4,7 +4,8 @@ Without --apply it shows the plan and changes nothing. With --apply:
 - settings.json of Claude Code gets the scrat hooks. Other hooks stay. A backup comes first: settings.json.scrat.bak.
 - The agent files of agents/ in the notes repo get their links. A file that differs changes only with --replace,
   after a backup.
-- The recall rule goes into the global rules: agents/ of the notes repo when it has them, else the files of the user.
+- The recall rule goes into the global rules: agents/ of the notes repo when it has them, else the files of the user
+  (the Codex file only when this device has Codex: its home folder or the `codex` command).
 - A new scrat.local.toml (work_root, device) when the notes repo has no local config.
 --remove takes the scrat hooks and the links out. --import copies the files of this device into agents/ once.
 The hooks need the `hook` command of scrat: a version without it writes no hooks.
@@ -55,9 +56,10 @@ def hook_changes(home, add=True):
     hooks = settings.get("hooks", {}) or {}
     after = hook_setup.planned(hooks, home, add=add)
     old, new = hook_setup.signature(hooks), hook_setup.signature(after)
-    lines = [f"hook keep    {e}: {c}" for e, _, c, _ in sorted(old & new, key=str)]
-    lines += [f"hook remove  {e}: {c}" for e, _, c, _ in sorted(old - new, key=str)]
-    lines += [f"hook add     {e}: {c}" for e, _, c, _ in sorted(new - old, key=str)]
+    def line(verb, hooks):
+        return [f"hook {verb:<8}{e}{' (in the background)' if a else ''}: {c}"
+                for e, _, c, a in sorted(hooks, key=str)]
+    lines = line("keep", old & new) + line("remove", old - new) + line("add", new - old)
     return path, {**settings, "hooks": after}, lines
 
 
@@ -66,14 +68,16 @@ def write_hooks(home):
     write_settings(path, settings)
 
 
-def rule_targets(home):
+def rule_targets(home, which=shutil.which):
     managed = [Path(home) / "agents" / "claude" / "CLAUDE.md", Path(home) / "agents" / "codex" / "AGENTS.md"]
     if all(f.is_file() for f in managed):
         return managed            # the agent files bring these to each device
-    codex = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "AGENTS.md"
-    if codex.with_name("AGENTS.override.md").exists():
-        codex = codex.with_name("AGENTS.override.md")
-    return [agent_files.claude_home() / "CLAUDE.md", codex]
+    targets = [agent_files.claude_home() / "CLAUDE.md"]
+    codex = agent_files.codex_home() / "AGENTS.md"
+    if codex.parent.is_dir() or which("codex"):         # no Codex file on a device with no Codex
+        targets.append(codex.with_name("AGENTS.override.md") if codex.with_name("AGENTS.override.md").exists()
+                       else codex)
+    return targets
 
 
 def add_rule(file):

@@ -136,19 +136,20 @@ def part(project, cfg, today, work_root=None):
 def _part(project, cfg, today, work_root):
     if today.day < FROM_DAY:
         return "", 0
-    root = Path(work_root or cfg.get("work_root") or Path(__file__).resolve().parents[3]).expanduser().resolve()
+    root = Path(work_root or cfg.get("work_root") or Path.home()).expanduser().resolve()
     top = project.top.resolve()
-    mine, others, listed = None, [], 0
+    mine, others, listed, readable = None, [], 0, False
     for name, folder, board in boards(cfg, root):
         if board is None:
             continue
+        readable = True
         due, holds = counts(read_designs(board), today)
         listed += len({id(d) for d in due + holds})
         if mine is None and (folder == top or folder.is_relative_to(top)):
             mine = (name, due, holds)
         elif due or holds:
             others.append((name, due, holds))
-    december = today.month == 12
+    december = today.month == 12 and readable         # the yearly on-hold check needs a docs board
     if not listed and not december:
         return "", 0
     mine_listed = bool(mine and (mine[1] or mine[2]))
