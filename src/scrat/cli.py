@@ -16,12 +16,15 @@ def parser():
     top = argparse.ArgumentParser(prog="scrat", description="Memory and guard rails for coding agents, kept in git.")
     top.add_argument("--version", action="version", version=f"scrat {__version__}")
     top.add_argument("--home", type=Path, help="the notes repo (default: SCRAT_HOME, else the nearest folder "
-                     "upward with scrat.toml, else ~/agent-memory)")
+                     "upward with scrat.toml, else ~/.scrat)")
     commands = top.add_subparsers(dest="command", metavar="COMMAND")
 
-    init = commands.add_parser("init", help="make a new notes repo (and a private GitHub repo with --repo)")
-    init.add_argument("folder", type=Path, help="a new or empty folder")
-    init.add_argument("--repo", metavar="OWNER/NAME", help="make this private GitHub repo with gh and push")
+    init = commands.add_parser("init", help="make the scrat home of this device (default ~/.scrat) and its private "
+                               "repo <gh login>/.scrat, or clone that repo when it exists")
+    init.add_argument("folder", type=Path, nargs="?", help="a new or empty folder (default: ~/.scrat)")
+    answer = init.add_mutually_exclusive_group()
+    answer.add_argument("--yes", action="store_true", help="yes to the question: create or clone the repo .scrat")
+    answer.add_argument("--no-repo", action="store_true", help="no repo: a local home only")
 
     memory = commands.add_parser("memory", help="the local search stack: Basic Memory in Docker, and its MCP server")
     memory.add_argument("action", choices=["up", "index", "test", "mcp"],
@@ -157,7 +160,7 @@ def main(argv=None):
         return 0
     if args.command == "init":
         from . import init
-        print("\n".join(init.init(args.folder, args.repo)))
+        print("\n".join(init.init(args.folder, True if args.yes else False if args.no_repo else None)))
         return 0
     if args.command == "doctor":
         from . import doctor
