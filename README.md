@@ -52,6 +52,10 @@ scrat doctor                      # checks each part
 
 scrat is not on PyPI or npm. A package named `scrat` there is a different project. Install only from this repo.
 
+## Benchmarks
+
+[benchmarks/README.md](benchmarks/README.md): B1 measures the note search on a sample corpus (`scrat bench b1`).
+
 ## Privacy
 
 - Your notes, logs and config stay in your private repo.

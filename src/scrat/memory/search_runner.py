@@ -3,8 +3,8 @@
 
 One MCP server, as an agent session has: a first search loads the embedding model (first_ms, not counted), then one
 bm_search for each case with the agents' arguments (project main, the default mode). The last stdout line is
-`EVAL-RESULT {json}`: the Basic Memory version, first_ms, and for each case its ranked note paths (first hit of each
-file) and its time in ms.
+`EVAL-RESULT {json}`: the Basic Memory version, the embedding model, first_ms, and for each case its ranked note paths
+(first hit of each file) and its time in ms.
 """
 import asyncio
 import json
@@ -15,7 +15,7 @@ import basic_memory
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-CASES = globals().get("CASES", [])          # set by the first line that manage.py adds
+CASES = globals().get("CASES", [])          # set by the first line that the kit adds
 PAGE = 10
 
 
@@ -37,6 +37,16 @@ async def search(client, query):
     return paths(answer.content[0].text), ms
 
 
+def model():
+    """The embedding provider and model of the Basic Memory config, or "?"."""
+    try:
+        from basic_memory.config import ConfigManager
+        config = ConfigManager().config
+        return f"{config.semantic_embedding_provider} {config.semantic_embedding_model}"
+    except Exception:  # an older or newer Basic Memory: the result keeps "?"
+        return "?"
+
+
 async def main():
     params = StdioServerParameters(command="basic-memory", args=["mcp"], env=dict(os.environ))
     async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as client:
@@ -46,7 +56,8 @@ async def main():
         for case in CASES:
             found, ms = await search(client, case["request"])
             out.append({"id": case["id"], "paths": found, "ms": ms})
-    answer = {"basic_memory": getattr(basic_memory, "__version__", "?"), "first_ms": first_ms, "cases": out}
+    answer = {"basic_memory": getattr(basic_memory, "__version__", "?"), "model": model(), "first_ms": first_ms,
+              "cases": out}
     print("EVAL-RESULT " + json.dumps(answer))
 
 

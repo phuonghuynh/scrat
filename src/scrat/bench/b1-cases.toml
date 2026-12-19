@@ -1,0 +1,166 @@
+# B1 note search cases on the sample corpus (corpus/, the made-up org acme).
+# `scrat bench b1` sends each request to bm_search (project main, the agents' defaults) and checks the top 5.
+# - id: a short name, never reused. request: written like an agent's search, not like a note title.
+# - must: notes that must be in the top 5. good: notes that are good to find. Paths are under corpus/.
+# - The cases were written before the first run. Do not change a case or a note to raise a score: add a new case,
+#   and give the old one a `retired` date. A real error in a case (a wrong path) is the one fix.
+
+[[case]]
+id = "agent-prod-logs"
+project = "github.com/acme/orders-api"
+request = "can an agent get read access to the production cluster logs"
+must = ["acme/prod-access.md"]
+good = ["acme/observability.md"]
+added = 2026-12-19
+
+[[case]]
+id = "confirmation-mail-sender"
+project = "github.com/acme/orders-api"
+request = "which service sends the order confirmation email to the customer"
+must = ["repos/github.com/acme/billing-worker/index.md"]
+good = ["acme/vendors.md"]
+added = 2026-12-19
+
+[[case]]
+id = "schema-change-prod"
+project = "github.com/acme/orders-api"
+request = "run a database schema change in production"
+must = ["acme/conventions/database-migrations.md"]
+good = ["acme/deploy.md"]
+added = 2026-12-19
+
+[[case]]
+id = "double-charge"
+project = "github.com/acme/billing-worker"
+request = "a customer was charged twice for one order, how do we stop that"
+must = ["repos/github.com/acme/billing-worker/retries.md"]
+good = ["acme/incidents/2026-11-payments-outage.md"]
+added = 2026-12-19
+
+[[case]]
+id = "november-payment-failures"
+project = "github.com/acme/billing-worker"
+request = "what caused the failed card payments in November"
+must = ["acme/incidents/2026-11-payments-outage.md"]
+good = ["repos/github.com/acme/billing-worker/retries.md"]
+added = 2026-12-19
+
+[[case]]
+id = "vat-france"
+project = "github.com/acme/billing-worker"
+request = "which VAT rate do we charge a customer in France"
+must = ["repos/github.com/acme/billing-worker/tax.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "reseller-call-limit"
+project = "github.com/acme/orders-api"
+request = "how many API calls per minute does a reseller get"
+must = ["repos/github.com/acme/orders-api/rate-limits.md"]
+good = ["acme/glossary.md"]
+added = 2026-12-19
+
+[[case]]
+id = "order-columns-and-states"
+project = "github.com/acme/orders-api"
+request = "columns of the orders table and the possible order status values"
+must = ["repos/github.com/acme/orders-api/data-model.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "iphone-store-build"
+project = "github.com/acme/mobile-app"
+request = "steps to publish a new iPhone build to the App Store"
+must = ["repos/github.com/acme/mobile-app/release.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "push-after-reinstall"
+project = "github.com/acme/mobile-app"
+request = "push messages stop arriving on a phone after the app is reinstalled"
+must = ["repos/github.com/acme/mobile-app/push-notifications.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "german-shop-text"
+project = "github.com/acme/storefront"
+request = "add a German text to the web shop"
+must = ["repos/github.com/acme/storefront/i18n.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "card-details-path"
+project = "github.com/acme/storefront"
+request = "how does the web shop pass card details to the payment provider"
+must = ["repos/github.com/acme/storefront/checkout-flow.md"]
+good = ["acme/architecture.md"]
+added = 2026-12-19
+
+[[case]]
+id = "shop-cert-renewal"
+project = "github.com/acme/infra"
+request = "the HTTPS certificate of the shop domain did not renew"
+must = ["repos/github.com/acme/infra/dns-and-certs.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "psp-key-rotation"
+project = "github.com/acme/billing-worker"
+request = "how often do we rotate the payment provider API key"
+must = ["acme/security/secrets.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "support-staff-login"
+project = "github.com/acme/orders-api"
+request = "how do support staff log in to the admin pages"
+must = ["acme/security/auth.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "restore-last-night"
+project = "github.com/acme/orders-api"
+request = "bring back the orders database from last night's snapshot"
+must = ["acme/backups.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "small-group-first"
+project = "github.com/acme/storefront"
+request = "release a new feature to a small part of the users first"
+must = ["acme/conventions/feature-flags.md"]
+good = ["repos/github.com/acme/mobile-app/release.md"]
+added = 2026-12-19
+
+[[case]]
+id = "not-found-body"
+project = "github.com/acme/orders-api"
+request = "what should the JSON body of a 404 from a new endpoint look like"
+must = ["acme/conventions/api-errors.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "night-pager"
+project = "github.com/acme/infra"
+request = "who is paged at night and when does it go to the manager"
+must = ["acme/on-call.md"]
+good = []
+added = 2026-12-19
+
+[[case]]
+id = "november-cloud-bill"
+project = "github.com/acme/infra"
+request = "why was the cloud bill higher in November"
+must = ["repos/github.com/acme/infra/cost.md"]
+good = []
+added = 2026-12-19
