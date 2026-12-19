@@ -116,5 +116,47 @@ class ApplyTest(Env):
             self.assertEqual(device_sync.apply(home, local), [])                            # no hooks before S5
 
 
+class KitPinTest(unittest.TestCase):
+    def test_drift_and_install(self):
+        from scrat import device_sync as ds
+        cfg = {"kit": {"version": "v9.9.9"}}
+        self.assertEqual(ds.pinned({}), None)
+        self.assertEqual(ds.kit_drift({}), "")
+        self.assertEqual(ds.kit_drift({"kit": {"version": "v1.2.3"}}, installed="1.2.3"), "")
+        self.assertEqual(ds.kit_drift(cfg, installed="0.1.0"), "kit 0.1.0, pinned v9.9.9")
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+        uv = lambda name: "/bin/uv"                                                           # noqa: E731
+        self.assertEqual(ds.install_kit(cfg, run, uv, windows=False), "kit v9.9.9")
+        self.assertEqual(calls, [["/bin/uv", "tool", "install", "--force",
+                                  "git+https://github.com/phuonghuynh/scrat@v9.9.9"]])
+        source = {"kit": {"version": "v9.9.9", "source": "git+https://example.com/fork/scrat"}}
+        ds.install_kit(source, run, uv, windows=False)
+        self.assertEqual(calls[-1][-1], "git+https://example.com/fork/scrat@v9.9.9")
+        self.assertEqual(ds.kit_command(source), "uv tool install --force git+https://example.com/fork/scrat@v9.9.9")
+        self.assertEqual(ds.install_kit(cfg, run, lambda name: None, windows=False),
+                         "kit v9.9.9 failed (no uv command)")
+        failed = lambda args, **kwargs: subprocess.CompletedProcess(args, 2, "", "")      # noqa: E731
+        self.assertEqual(ds.install_kit(cfg, failed, uv, windows=False), "kit v9.9.9 failed (uv exit 2)")
+        self.assertEqual(ds.install_kit({}, run, uv, windows=False), "")                   # no pin: nothing
+        count = len(calls)                                  # Windows: no install, the line names the command
+        self.assertEqual(ds.install_kit(cfg, run, uv, windows=True), "kit v9.9.9 not installed (Windows: run uv tool "
+                         "install --force git+https://github.com/phuonghuynh/scrat@v9.9.9)")
+        self.assertEqual(len(calls), count)
+
+    def test_load_reads_the_local_file_on_top(self):
+        from scrat import device_sync as ds
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "scrat.toml").write_text('[kit]\nversion = "v0.1.1"\n', encoding="utf-8")
+            (home / "scrat.local.toml").write_text('[kit]\nversion = "v0.2.0"\n', encoding="utf-8")
+            self.assertEqual(ds.pinned(ds.load(home)), "v0.2.0")
+            (home / "scrat.toml").write_text("not toml [", encoding="utf-8")
+            self.assertEqual(ds.load(home), {})
+
+
 if __name__ == "__main__":
     unittest.main()

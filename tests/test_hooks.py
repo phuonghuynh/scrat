@@ -98,6 +98,19 @@ class HookTest(unittest.TestCase):
         self.assertEqual(rows[1]["kept"], [INDEX])
         self.assertNotIn("s1", json.dumps(rows))                       # the session ID is hashed
 
+    def test_a_pinned_kit_version_that_differs_is_named(self):
+        from scrat import __version__
+        with open(self.home / "scrat.toml", "a", encoding="utf-8") as out:
+            out.write('\n[kit]\nversion = "v9.9.9"\n')
+        out = self.hook("start", {"cwd": str(self.repo), "source": "startup", "session_id": "s1"})
+        if os.name == "nt":                                 # the sync cannot replace the running kit
+            self.assertIn("not in step with the notes repo (hooks)", out)
+            self.assertIn(f"This device runs kit {__version__}, pinned v9.9.9. On Windows", out)
+            self.assertIn("run uv tool install --force git+https://github.com/phuonghuynh/scrat@v9.9.9.", out)
+        else:
+            self.assertIn(f"not in step with the notes repo (hooks, kit {__version__}, pinned v9.9.9)", out)
+            self.assertNotIn("On Windows", out)
+
     def test_compact_start_gives_the_full_summary_and_a_reminder(self):
         out = self.hook("start", {"cwd": str(self.repo), "source": "compact", "session_id": "s1"})
         self.assertIn("The API owns the data.", out)

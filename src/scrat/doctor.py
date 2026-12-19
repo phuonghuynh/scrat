@@ -24,8 +24,12 @@ def _ok(run, args, timeout=15):
     return out.returncode == 0, out.stdout or ""
 
 
-def tools(which=shutil.which, run=subprocess.run):
-    rows = []
+def tools(which=shutil.which, run=subprocess.run, cfg=None):
+    from . import __version__, device_sync
+    cfg = cfg or {}
+    drift, tag = device_sync.kit_drift(cfg), device_sync.pinned(cfg)
+    rows = [("tools", "scrat", not drift, f"{drift}: run {device_sync.kit_command(cfg)}" if drift else
+             __version__ + (f" (pinned {tag})" if tag else ""))]
     for name, url in TOOLS.items():
         found = which(name)
         rows.append(("tools", name, bool(found), found or f"install it: {url}"))
@@ -110,7 +114,7 @@ def run(part=None):
     cfg, _ = repo_map.load_maps() if repo_map.MAP.is_file() else ({}, {})
     rows = []
     if part in (None, "tools"):
-        rows += tools()
+        rows += tools(cfg=cfg)
     if part in (None, "config"):
         rows += config(repo_map.ROOT, repo_map.MAP, repo_map.LOCAL_MAP)
     if part in (None, "memory"):

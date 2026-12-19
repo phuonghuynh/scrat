@@ -73,6 +73,12 @@ class DoctorTest(unittest.TestCase):
         self.assertFalse(state["claude"])
         self.assertTrue(state["git"])
         self.assertFalse(state["gh login"])
+        self.assertTrue(state["scrat"])                                             # no pin: in step
+        pinned = doctor.tools(lambda n: f"/bin/{n}", FakeRun({}), cfg={"kit": {"version": "v9.9.9"}})
+        row = next(r for r in pinned if r[1] == "scrat")
+        self.assertFalse(row[2])
+        self.assertIn("pinned v9.9.9: run uv tool install --force git+https://github.com/phuonghuynh/scrat@v9.9.9",
+                      row[3])
 
     def test_config(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -180,7 +180,9 @@ Then tell the user:
 - Start a new Claude Code session: the hooks and the MCP server load at session start. Its first context starts
   with "Agent memory (scrat hooks)".
 - At the first session of each day, each device pulls the notes repo and installs the hooks and the agent files
-  again. `auto_sync = false` in `scrat.local.toml` stops this on one device. `scrat sync` does it at once.
+  again, and the scrat version that `[kit] version` of `scrat.toml` names. On Windows the sync cannot replace the
+  running kit: the start hook gives the `uv tool install` command to run. `auto_sync = false` in `scrat.local.toml`
+  stops this on one device. `scrat sync` does it at once.
 - The notes are Markdown files in `knowledge/`. After a change of a note, commit and push the notes repo. A tool
   write updates the local notes only.
 

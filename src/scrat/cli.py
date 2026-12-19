@@ -61,6 +61,11 @@ def parser():
     links = commands.add_parser("check-links", help="check the links and decision records of docs repos (read only)")
     links.add_argument("folders", nargs="*", type=Path, help="docs folders (default: each repo of the [docs] table)")
 
+    leak = commands.add_parser("leak-scan", help="find the facts of your config in a git repo before you publish it "
+                               "(read only); exit code 1 on a finding")
+    leak.add_argument("path", type=Path, help="the git repo to scan")
+    leak.add_argument("--install-hook", action="store_true", help="first write its pre-push hook: gitleaks, then "
+                      "this scan")
     bench = commands.add_parser("bench", help="a benchmark: search (note search on a sample corpus, needs Docker) "
                                 "or hooks (hook behavior on fixed test sessions)")
     bench.add_argument("name", choices=["search", "hooks"], help="search: recall@5 and MRR of bm_search; hooks: the "
@@ -154,6 +159,13 @@ def main(argv=None):
             print(device_sync.note({}) or "scrat sync: nothing new")
         return 0
     cfg, _ = repo_map.load_maps()
+    if args.command == "leak-scan":
+        from . import leak_scan
+        if args.install_hook:
+            print(f"Wrote {leak_scan.install_hook(args.path, home)}")
+        report, code = leak_scan.run(args.path, cfg, home)
+        print(report)
+        return code
     if args.command == "freshness":
         from . import freshness
         print(freshness.run(cfg, args.repo)[1])
