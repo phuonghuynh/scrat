@@ -54,7 +54,8 @@ scrat is not on PyPI or npm. A package named `scrat` there is a different projec
 
 ## Benchmarks
 
-[benchmarks/README.md](benchmarks/README.md): B1 measures the note search on a sample corpus (`scrat bench b1`).
+Note search: recall@5 0.95. Hook behavior: 39 of 39 checks correct. How we measure, and what we cannot claim:
+[benchmarks/README.md](benchmarks/README.md).
 
 ## Privacy
 

@@ -1,5 +1,5 @@
-# B1 note search cases on the sample corpus (corpus/, the made-up org acme).
-# `scrat bench b1` sends each request to bm_search (project main, the agents' defaults) and checks the top 5.
+# Note search cases on the sample corpus (corpus/, the made-up org acme).
+# `scrat bench search` sends each request to bm_search (project main, the agents' defaults) and checks the top 5.
 # - id: a short name, never reused. request: written like an agent's search, not like a note title.
 # - must: notes that must be in the top 5. good: notes that are good to find. Paths are under corpus/.
 # - The cases were written before the first run. Do not change a case or a note to raise a score: add a new case,

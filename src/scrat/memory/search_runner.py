@@ -1,4 +1,4 @@
-"""The search tests inside the memory container (the B1 benchmark and the quality checks). The kit sends this file to
+"""The search tests inside the memory container (the note search benchmark and the quality checks). The kit sends this file to
 `python -` in the container, with one first line `CASES = [...]` ({id, request} only).
 
 One MCP server, as an agent session has: a first search loads the embedding model (first_ms, not counted), then one

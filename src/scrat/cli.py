@@ -61,13 +61,15 @@ def parser():
     links = commands.add_parser("check-links", help="check the links and decision records of docs repos (read only)")
     links.add_argument("folders", nargs="*", type=Path, help="docs folders (default: each repo of the [docs] table)")
 
-    bench = commands.add_parser("bench", help="a benchmark: b1, note search on the sample corpus (needs Docker)")
-    bench.add_argument("name", choices=["b1"], help="b1: recall@5 and MRR of bm_search on 20 cases")
+    bench = commands.add_parser("bench", help="a benchmark: search (note search on a sample corpus, needs Docker) "
+                                "or hooks (hook behavior on fixed test sessions)")
+    bench.add_argument("name", choices=["search", "hooks"], help="search: recall@5 and MRR of bm_search; hooks: the "
+                       "answers of the finish check and the guards, and the hook times")
     bench.add_argument("--results", type=Path, metavar="FILE", help="add one row to FILE, such as "
                        "benchmarks/results.md of a kit checkout")
     bench.add_argument("--note", default="", help="the note of the row")
-    bench.add_argument("--keep", action="store_true", help="keep the temp folder and the Docker stack after the run")
-    bench.add_argument("--dry-run", action="store_true", help="check the cases and the corpus; no Docker")
+    bench.add_argument("--keep", action="store_true", help="keep the temp folder (and for search the Docker stack)")
+    bench.add_argument("--dry-run", action="store_true", help="check the cases (and the corpus); run nothing")
 
     doctor = commands.add_parser("doctor", help="check the parts of scrat on this device (read only)")
     doctor.add_argument("part", nargs="?", choices=["tools", "config", "memory", "hooks"], help="only this part")
@@ -125,8 +127,13 @@ def main(argv=None):
         print(text)
         return code
     if args.command == "bench":
-        from . import bench
-        print(bench.b1(args.results, args.note, args.keep, args.dry_run))
+        if args.name == "hooks":
+            from .bench import hooks
+            text, total = hooks.run(args.results, args.note, args.keep, args.dry_run)
+            print(text)
+            return 1 if total and total["correct"] != total["checks"] else 0
+        from .bench import search
+        print(search.run(args.results, args.note, args.keep, args.dry_run))
         return 0
     if args.command == "check-links":
         from . import check_links

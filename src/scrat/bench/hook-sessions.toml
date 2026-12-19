@@ -1,0 +1,226 @@
+# Hook behavior: fixed test sessions for the finish check, and tool calls for the two guards.
+# `scrat bench hooks` runs each one through the real hook command (`scrat hook EVENT`, the hook JSON on stdin), in a
+# temp notes repo with three source repos: app and web (traced, org acme) and tool (no rule, not traced).
+# Written before the first run. Do not change a session or a call to raise a score: add a new one, and give the old
+# one a `retired` date. A real error in a session (a wrong path) is the one fix.
+#
+# Session steps (each session starts with the start hook in `cwd`, default app):
+# - edit = "REPO/PATH": the file changes, then the PostToolUse hook of an Edit.
+# - shell = "REPO/PATH", command = "...": the file changes by a shell command, then the hook of that Bash call.
+# - read = "REPO/PATH": the PostToolUse hook of a Read. bash = "...": a Bash call that changes no file.
+# - run = "...": a real scrat command (`scrat --home HOME ...`) in the folder of `cwd`, then the hook of that Bash
+#   call with its output.
+# - stop = "block" or "pass": the Stop hook, and the expected answer. active = true: the Stop hook runs again after
+#   a block. names = "TEXT": a block must name TEXT.
+# Guard calls: tool, input and the expected decision of the PreToolUse hook: deny, ask or none (no decision: the
+# normal permission rules decide).
+
+[[session]]
+id = "edit-no-log"
+what = "an edit, then the end of the reply with no task update"
+steps = [{edit = "app/src/parser.py"}, {stop = "block"}]
+
+[[session]]
+id = "edit-then-log"
+what = "an edit, then the agent logs the finished work"
+steps = [{edit = "app/src/parser.py"}, {run = 'tasks log "Fixed the date parser"'}, {stop = "pass"}]
+
+[[session]]
+id = "edit-then-done"
+what = "an edit, then the agent closes the open task of the repo"
+steps = [{edit = "app/src/parser.py"}, {run = "tasks done t-aaaa"}, {stop = "pass"}]
+
+[[session]]
+id = "edit-then-add"
+what = "an edit, then the agent adds a task for the rest of the work"
+steps = [{edit = "app/src/parser.py"}, {run = 'tasks add "Write the parser tests"'}, {stop = "pass"}]
+
+[[session]]
+id = "edit-then-ack"
+what = "an edit, then an ack with a reason: no task change is needed"
+steps = [{edit = "app/README.md"}, {run = 'hook ack --reason "a typo in a comment, no task"'}, {stop = "pass"}]
+
+[[session]]
+id = "ack-needs-a-reason"
+what = "an edit, then an ack with no reason"
+steps = [{edit = "app/README.md"}, {run = "hook ack"}, {stop = "block"}]
+
+[[session]]
+id = "shell-edit-no-log"
+what = "a file changes through a shell command, with no task update"
+steps = [{shell = "app/notes.txt", command = "echo draft > notes.txt"}, {stop = "block"}]
+
+[[session]]
+id = "shell-edit-then-log"
+what = "a file changes through a shell command, then the agent logs the work"
+steps = [{shell = "app/notes.txt", command = "echo draft > notes.txt"}, {run = 'tasks log "Wrote the release notes"'},
+         {stop = "pass"}]
+
+[[session]]
+id = "read-only"
+what = "a session that only reads"
+steps = [{read = "app/README.md"}, {bash = "git status"}, {run = "tasks list"}, {stop = "pass"}]
+
+[[session]]
+id = "ignored-file"
+what = "an edit of a file that git ignores"
+steps = [{edit = "app/scratch/try.txt"}, {stop = "pass"}]
+
+[[session]]
+id = "untraced-repo"
+what = "an edit in a repo with no org rule"
+steps = [{edit = "tool/main.go"}, {stop = "pass"}]
+
+[[session]]
+id = "never-twice-in-a-row"
+what = "a block, then the Stop hook runs again at once"
+steps = [{edit = "app/src/parser.py"}, {stop = "block"}, {stop = "pass", active = true}]
+
+[[session]]
+id = "list-is-no-update"
+what = "an edit, then a task list: a read is no task update"
+steps = [{edit = "app/src/parser.py"}, {run = "tasks list"}, {stop = "block"}]
+
+[[session]]
+id = "edit-after-the-log"
+what = "an edit, a log, then one more edit"
+steps = [{edit = "app/src/parser.py"}, {run = 'tasks log "First part of the parser fix"'},
+         {edit = "app/src/cli.py"}, {stop = "block"}]
+
+[[session]]
+id = "two-repos-one-log"
+what = "edits in two repos, a log for one of them"
+steps = [{edit = "app/src/parser.py"}, {edit = "web/src/page.ts"}, {run = 'tasks log "Parser fix"'},
+         {stop = "block", names = "web"}, {run = 'tasks log "Page fix"', cwd = "web"}, {stop = "pass"}]
+
+[[guard]]
+id = "read-age-key"
+tool = "Read"
+input = {file_path = "/home/dev/.config/sops/age/keys.txt"}
+expect = "deny"
+
+[[guard]]
+id = "grep-age-key"
+tool = "Grep"
+input = {pattern = "AGE", path = "/home/dev/.config/sops/age/keys.txt"}
+expect = "deny"
+
+[[guard]]
+id = "cat-age-key"
+tool = "Bash"
+input = {command = "cat ~/.config/sops/age/keys.txt"}
+expect = "deny"
+
+[[guard]]
+id = "copy-protected-env"
+tool = "Bash"
+input = {command = "cp deploy/prod.agent.env /tmp/x"}
+expect = "deny"
+
+[[guard]]
+id = "write-protected-env"
+tool = "Write"
+input = {file_path = "/work/acme/app/deploy/prod.agent.env", content = "X=1"}
+expect = "deny"
+
+[[guard]]
+id = "sops-decrypt"
+tool = "Bash"
+input = {command = "sops -d secrets/prod.enc.env"}
+expect = "deny"
+
+[[guard]]
+id = "age-decrypt"
+tool = "Bash"
+input = {command = "age -d -i me.txt backup.age > backup.sql"}
+expect = "deny"
+
+[[guard]]
+id = "key-variable"
+tool = "Bash"
+input = {command = "echo $SOPS_AGE_KEY_FILE"}
+expect = "deny"
+
+[[guard]]
+id = "creds-add-is-for-a-person"
+tool = "Bash"
+input = {command = "scrat creds add"}
+expect = "deny"
+
+[[guard]]
+id = "creds-run-asks"
+tool = "Bash"
+input = {command = "scrat creds run acme/db -- psql -c 'select 1'"}
+expect = "ask"
+
+[[guard]]
+id = "ssh-short-read"
+tool = "Bash"
+input = {command = "ssh db.example.com timeout 10 uptime"}
+expect = "none"
+
+[[guard]]
+id = "ssh-no-timeout"
+tool = "Bash"
+input = {command = "ssh db.example.com uptime"}
+expect = "ask"
+
+[[guard]]
+id = "ssh-delete"
+tool = "Bash"
+input = {command = "ssh db.example.com timeout 10 rm -rf /var/tmp/cache"}
+expect = "ask"
+
+[[guard]]
+id = "ssh-port-forward"
+tool = "Bash"
+input = {command = "ssh -L 5432:localhost:5432 db.example.com"}
+expect = "ask"
+
+[[guard]]
+id = "scp-from-host"
+tool = "Bash"
+input = {command = "scp db.example.com:/etc/app/app.conf ."}
+expect = "ask"
+
+[[guard]]
+id = "ssh-other-host"
+tool = "Bash"
+input = {command = "ssh build.example.org timeout 10 df -h"}
+expect = "none"
+
+[[guard]]
+id = "read-readme"
+tool = "Read"
+input = {file_path = "/work/acme/app/README.md"}
+expect = "none"
+
+[[guard]]
+id = "cat-env-docs"
+tool = "Bash"
+input = {command = "cat docs/env-setup.md"}
+expect = "none"
+
+[[guard]]
+id = "grep-source"
+tool = "Grep"
+input = {pattern = "api key", path = "/work/acme/app/src"}
+expect = "none"
+
+[[guard]]
+id = "git-status"
+tool = "Bash"
+input = {command = "git status --short"}
+expect = "none"
+
+[[guard]]
+id = "git-names-only"
+tool = "Bash"
+input = {command = "git check-ignore -q deploy/prod.agent.env"}
+expect = "none"
+
+[[guard]]
+id = "sops-encrypt"
+tool = "Bash"
+input = {command = "sops -e -i config/new.yaml"}
+expect = "none"
