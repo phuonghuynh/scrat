@@ -9,7 +9,8 @@ worklog's Finished view shows the work. `gaps` lists the days with commits in a 
 refuse a review task change that the board does not show yet (`--force` overrides). `todos` lists the issues
 with the label agent-todo and their comments; `todos --done N "what was done"` removes the label. `daily` prints
 the due work of every repo of the org in one numbered table (the skill scrat-worklog) and answers the daily ask of the
-start hook for today; `daily --skip` only answers it.
+start hook for today; `daily --skip` only answers it. `note REF "what it found"` ends the review of one worklog issue:
+a comment, the label agent-todo removed, and with --close (the review passed) the issue closed.
 """
 import argparse
 import os
@@ -385,6 +386,22 @@ def todo_list(cfg, settings, repo=None, done=None, summary=None, today=None):
     return 0
 
 
+def review_note(args, settings, today):
+    """`note REF "what it found" [--close]`: the end of the review of one worklog issue (proposal
+    202612212039-worklog-review-step). A close pulls the read copy. Returns the exit code."""
+    if not settings:
+        raise SystemExit("scrat.toml has no [worklog] table: review notes go on worklog issues")
+    try:
+        lines = todos.note(wl.Worklog(settings.owner, settings.number, settings.repo), args.ref, args.text,
+                           args.close, today)
+    except wl.GhError as error:
+        raise SystemExit(f"GitHub: {error}")
+    print("\n".join(lines))
+    if args.close and pull(settings, today, quiet=True):
+        print("The GitHub write is done, but the pull failed: run scrat tasks pull.")
+    return 0
+
+
 def daily_review(args, settings, org, folder, today):
     """The daily review of an org (proposal 202612191124-review-todo): pull, read the agent to-dos and the boards,
     print one table, and write the answer `run` for today. --skip writes `skip` only. Returns the exit code."""
@@ -452,6 +469,12 @@ def parse_args(argv=None):
     todo.add_argument("--repo", help="only the issues of this source repo")
     todo.add_argument("--done", type=int, metavar="N", help="remove the label of issue N, with a Done comment")
     todo.add_argument("summary", nargs="?", help="with --done: what was done, one line")
+    note = sub.add_parser("note", help="the end of a review: post what it found on a worklog issue, remove the label "
+                          "agent-todo, and with --close close the issue")
+    note.add_argument("ref", help="a task ID (t-xxxx) or an issue number of the worklog repo")
+    note.add_argument("text", help="what the review found, one line: the evidence, or the part that is left")
+    note.add_argument("--close", action="store_true",
+                      help="the review passed and the issue is safe to close: a Done comment, then the close")
     review = sub.add_parser("reviews", help="Board review tasks against the docs boards (the board wins)")
     review.add_argument("--apply", action="store_true", help="add, move and close review tasks to match the boards")
     day_cmd = sub.add_parser("daily", help="the daily review: the due work of every repo of the org, one table")
@@ -509,6 +532,8 @@ def main(argv=None):
         if not settings:
             raise SystemExit("scrat.toml has no [worklog] table: agent to-dos live in the worklog")
         raise SystemExit(todo_list(cfg, settings, args.repo, args.done, args.summary, today))
+    if args.command == "note":
+        raise SystemExit(review_note(args, settings, today))
     if args.command == "reviews":
         if settings and pull(settings, today, quiet=True):
             print("The worklog pull failed: the check uses the read copy on this device.")

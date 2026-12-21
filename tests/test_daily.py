@@ -88,9 +88,10 @@ class DailyTest(unittest.TestCase):
             ("no date", "task", "t-gggg")])
         review = items[1]
         self.assertEqual(review.todo, 7)                                 # one row for the task and its to-do
-        self.assertIn('T todos --done 7 "what was done"', review.close)
+        self.assertIn('T note 7 "what it found"', review.close)                # a board review: a note, no close
         self.assertIn("T reviews --apply", review.close)
-        self.assertEqual(items[0].close, "T done t-aaaa")
+        self.assertEqual(items[0].close, 'T note t-aaaa [--close] "what it found"')
+        self.assertEqual(items[5].close, 'T note 8 [--close] "what it found"')
         self.assertEqual((items[3].comment, items[3].close), (11, daily.REVIEW_CLOSE))   # the board change handles it
         self.assertEqual(items[4].close, 'T todos --done 12 "what was done"')
         self.assertIn("Trim the proposal", items[4].text)                 # the last comment of the owner
@@ -149,6 +150,8 @@ class DailyTest(unittest.TestCase):
         self.assertIn(f"app {self.app}", text)
         self.assertIn("zed (no checkout on this device)", text)
         self.assertIn("gh issue list -R o/worklog", text)
+        self.assertIn('Review step: check each task, board review and agent to-do row', text)
+        self.assertIn('T note REF --close "the evidence"', text)
         fix = type("Fix", (), {"kind": "move"})()
         self.assertIn("(1 to move)", daily.table(self.cfg, "test", TODAY, items, [fix], [], [], "scrat tasks"))
         self.assertIn("Nothing is due", daily.table(self.cfg, "test", TODAY, [], [], [], [], "scrat tasks"))
@@ -168,7 +171,8 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(daily.load_state()["test"]["how"], "skip")
         out = run()
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn("| 1 | overdue 2026-12-17 | task | app | Old work `t-aaaa` | T done t-aaaa |", out.stdout)
+        self.assertIn('| 1 | overdue 2026-12-17 | task | app | Old work `t-aaaa` | T note t-aaaa [--close] "what it found" |',
+                      out.stdout)
         self.assertIn("docs review", out.stdout)
         self.assertEqual(daily.load_state()["test"]["how"], "run")
 

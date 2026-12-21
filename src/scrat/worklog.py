@@ -24,7 +24,9 @@ DOCS_LABEL = "docs-review-due"          # a closed review task whose proposal is
 MARKER = "[scrat]"                      # the start of each comment that the sync writes; other comments are people's
 MARKERS = (MARKER, "[agent-memory]")     # the older marker counts too
 AGENT_TODO = "agent-todo"               # a person asks an agent to do what the comments say (record technical/0014)
-HANDLED = tuple(f"{m} {kind}" for m in MARKERS for kind in ("Done", "Review done"))   # an agent handled the comments before it
+CHECKED = f"{MARKER} Checked:"          # the findings of a review that did not pass (scrat tasks note)
+# an agent handled the comments before it
+HANDLED = tuple(f"{m} {kind}" for m in MARKERS for kind in ("Done", "Review done", "Checked"))
 EXCERPT = 600                           # characters of a comment kept in the closed-comments state file
 TASK_IN_BODY = re.compile(r"Task ID: `(t-[0-9a-z]{4})`")
 REPO_IN_BODY = re.compile(r"Source repo: `([^`]+)`")
@@ -282,6 +284,18 @@ class Worklog:
                           "labels": sorted(label.get("name", "") for label in issue.get("labels") or []),
                           "comments": [[a, d, " ".join(b.split())[:EXCERPT]] for a, d, b in fresh[-3:]]})
         return found
+
+    def issue(self, number):
+        """{number, title, state, task, labels, comments} of one issue. comments: [(author, created at, body)], the
+        comments of the sync included."""
+        out = json.loads(self.gh(["issue", "view", str(number), "-R", self.repo, "--json",
+                                  "number,title,state,body,labels,comments"]) or "{}")
+        task = TASK_IN_BODY.search(out.get("body") or "")
+        return {"number": out.get("number", number), "title": out.get("title") or "", "state": out.get("state"),
+                "task": task.group(1) if task else None,
+                "labels": {label.get("name", "") for label in out.get("labels") or []},
+                "comments": [((c.get("author") or {}).get("login", "?"), str(c.get("createdAt", "")),
+                              c.get("body") or "") for c in out.get("comments") or []]}
 
     def labels(self, number):
         """The label names of one issue."""
