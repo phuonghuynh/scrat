@@ -8,6 +8,8 @@
 - `scrat tasks daily` prints one numbered table of the due work of every repo of the org. The skill scrat-worklog
   (agents/claude/skills/) runs it, does the items that the owner picks and closes each finished item.
 - The start hook part reads files only: the worklog read copy, the agent-todo state file and the docs boards.
+- The review step of the skill (owner request, 2026-12-21; proposal 202612212039-worklog-review-step) checks each
+  task, board review and agent to-do row, and ends it with `T note REF "what it found" [--close]`.
 """
 from dataclasses import dataclass
 from datetime import date
@@ -26,6 +28,12 @@ TITLE = 90
 COMMENT_TITLE = 160         # a closed issue row holds its title and the last comment of the owner
 STATE_NAME = "daily-review.json"
 REVIEW_CLOSE = "scrat-docs review, then T reviews --apply"
+FOUND = '"what it found"'
+
+
+def note_close(ref, close=True):
+    """The `note` command that ends the review of a row: --close is for a review that passed."""
+    return f"T note {ref}{' [--close]' if close else ''} {FOUND}"
 
 
 @dataclass
@@ -101,7 +109,7 @@ def collect(tasks, today, todo_items, docs, closed_items=()):
     def task_item(task, when):
         review = task.text.startswith(reviews.PREFIX)
         return Item(when, "board review" if review else "task", task.repo, task.text, task.id,
-                    REVIEW_CLOSE if review else f"T done {task.id}")
+                    REVIEW_CLOSE if review else note_close(task.id))
 
     open_tasks = [t for t in tasks if not t.done]
     order = lambda t: (t.day or today, t.time or "", t.repo, t.id)
@@ -117,12 +125,13 @@ def collect(tasks, today, todo_items, docs, closed_items=()):
     rest = []
     for todo in todo_items:
         number, row = todo["number"], by_task.get(todo.get("task"))
-        done = f'T todos --done {number} "what was done"'
-        if row:
-            row.todo, row.close = number, f"{row.close}; {done}"
+        if row:                 # a task row: its note removes the label too; a review row: a note with no close
+            row.todo = number
+            if row.kind != "task":
+                row.close = f"{row.close}; {note_close(number, close=False)}"
         else:
             rest.append(Item("", "agent to-do", todo.get("repo") or "no repo", todo.get("title") or "", f"#{number}",
-                             done, number))
+                             note_close(number), number))
     commented = []
     numbers = {todo["number"] for todo in todo_items}
     for issue in closed_items:
@@ -235,7 +244,10 @@ def table(cfg, org, today, items, sync, problems, notes, cli):
     repo = cfg.get("worklog", {}).get("repo")
     issue = (f"gh issue list -R {repo} --state all --search TASK-ID, then gh issue view N -R {repo} --comments"
              if repo and uses_worklog(cfg, org) else "the calendar line")
-    lines += ["", "Checkouts: " + "; ".join(places) + ".",
+    lines += ["", "Review step: check each task, board review and agent to-do row with read-only checks. Passed and "
+              'safe to close: T note REF --close "the evidence"; else T note REF "what it found" (the label agent-todo '
+              "leaves). A board review closes only with T reviews --apply.",
+              "Checkouts: " + "; ".join(places) + ".",
               f"Details: a task with {issue}; an agent to-do or a closed issue with comments with T todos --repo "
               "REPO; a docs review with T reviews."]
     return "\n".join(lines)

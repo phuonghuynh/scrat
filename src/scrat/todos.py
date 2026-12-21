@@ -10,8 +10,12 @@ table) are instructions; other comments are information.
 A closed issue with a comment of the owner after the last `[scrat] Done` (or `Review done`; the older `[agent-memory]` marker counts too) comment is a
 request too: the pull keeps the issues closed in the last `comment_days` (default 14) in a second state file, and
 `todos --done N` posts the Done comment; it removes the label only when the issue has it.
+The review step of /scrat-worklog (owner request, 2026-12-21; proposal 202612212039-worklog-review-step) ends each
+item with `scrat tasks note REF "what it found" [--close]` (`note` below): a `[scrat] Checked:` comment keeps the
+issue open; with --close, a `[scrat] Done:` comment and the close. Both remove the label agent-todo.
 """
 from collections import Counter
+from datetime import date
 import json
 import os
 import time
@@ -78,4 +82,58 @@ def start_lines(project, cli):
     if others:
         lines.append("Agent to-dos in other repos (label agent-todo): "
                      + ", ".join(f"{repo} {n}" for repo, n in sorted(others.items())) + ".")
+    return lines
+
+
+def note(log, ref, text, close=False, today=None):
+    """Post what a review found on a worklog issue: the end of the review step. Returns the lines to print.
+
+    ref: a task ID (t-xxxx) or an issue number (N or #N) of the worklog repo. Without close: a `[scrat] Checked:`
+    comment, and the issue stays as it is. With close (the review passed): a `[scrat] Done:` comment, then the issue
+    closes; an issue with a task of the project also gets Status Done. Both remove the label agent-todo, because the
+    review answered it. A board review never closes here: the board wins (record technical/0012). A comment that is
+    the same as the last comment of the issue is not posted again."""
+    text = " ".join(str(text).split())
+    if not text:
+        raise worklog.GhError('Give what the review found: scrat tasks note REF "what it found"')
+    task = ref if worklog.TASK_ID.fullmatch(ref) else None
+    if task:
+        item = log.load().find(task)
+        if item.number is None:
+            raise worklog.GhError(f"Task {task} is an issue of another repo than {log.repo}: write there by hand")
+        number = item.number
+    else:
+        try:
+            number = int(ref.removeprefix("#"))
+        except ValueError:
+            raise worklog.GhError(f"Give a task ID (t-xxxx) or an issue number, not '{ref}'") from None
+    issue = log.issue(number)
+    task = task or issue["task"]
+    if close and issue["title"].startswith(worklog.REVIEW_PREFIX):
+        raise worklog.GhError(f"#{number} is a board review: it closes when its board changes. Do the scrat-docs "
+                              "review, then run scrat tasks reviews --apply. Without --close, the note is posted.")
+    lines = []
+    if worklog.AGENT_TODO in issue["labels"]:
+        log.gh(["issue", "edit", str(number), "-R", log.repo, "--remove-label", worklog.AGENT_TODO])
+        lines.append(f"#{number}: the label {worklog.AGENT_TODO} is removed.")
+    body = f"{worklog.MARKER} Done: {text}" if close else f"{worklog.CHECKED} {text}"
+    last = issue["comments"][-1] if issue["comments"] else None
+    if last and last[2].strip() == body:
+        lines.append(f"#{number}: the last comment ({last[1][:10]}) says the same: no new comment.")
+    else:
+        log.gh(["issue", "comment", str(number), "-R", log.repo, "--body", body])
+        lines.append(f"#{number}: a {'Done' if close else 'Checked'} comment is posted.")
+    if close and issue["state"] == "CLOSED":
+        lines.append(f"#{number}: the issue was closed already.")
+    elif close:
+        if task and not log.items:
+            log.load()
+        if task and task in log.task_ids():
+            log.done(task, today or date.today())
+            lines.append(f"#{number}: closed; the task {task} is Done.")
+        else:
+            log.close(number)
+            lines.append(f"#{number}: closed.")
+    save([i for i in load() if i.get("number") != number])
+    save_closed([i for i in load_closed() if i.get("number") != number])
     return lines
