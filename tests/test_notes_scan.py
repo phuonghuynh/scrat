@@ -124,6 +124,22 @@ class NotesScanTest(unittest.TestCase):
         only = ns.report(self.cfg, self.home, self.found(), org="test")
         self.assertNotIn("## Not imported", only)
 
+    def test_a_folder_left_out_by_notes_skip(self):
+        cfg = dict(self.cfg, notes={"skip": ["w/site"]})
+        _, folders = ns.scan(cfg, self.home, self.claude, self.user_home)
+        site = next(f for f in folders if f.repo == "site (no git repo)")
+        self.assertEqual((site.skipped, site.count, site.files), (True, 1, []))     # the count only, never read
+        text = ns.report(cfg, self.home, ns.scan(cfg, self.home, self.claude, self.user_home))
+        self.assertIn("- left out by `[notes] skip`: site (no git repo) (1 files)", text)
+        self.assertNotIn("site.md", text)                                         # its pattern hit is not read
+
+    def test_an_unmatched_folder_leaves_the_list_when_imported(self):
+        gone = next(f for f in self.found()[1] if f.key is None)
+        self.assertIn(f"- no repo and no org folder: {gone.folder} (1 of 1 files new or changed)",
+                      ns.report(self.cfg, self.home, self.found()))
+        self.log({"source": ns.source_id(gone, "old.md"), "version": gone.files[0].version, "action": "drop"})
+        self.assertNotIn(gone.folder, ns.report(self.cfg, self.home, self.found()))
+
     def test_no_memory_folder(self):
         text = ns.report(self.cfg, self.home, ns.scan(self.cfg, self.home, self.claude / "none", self.user_home))
         self.assertIn("0 built-in memory folders (0 topic files)", text)

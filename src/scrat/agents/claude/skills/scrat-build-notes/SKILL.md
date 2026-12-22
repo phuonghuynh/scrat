@@ -15,7 +15,8 @@ note. `scrat install` sets `SCRAT_HOME`, so the `scrat` commands find the notes 
   credentials store: the owner adds it with `scrat creds add`; the note keeps only its catalog name.
 - Name each line that looks like a person's name, a phone number, an email address or a record ID, and ask the
   owner. When you are not sure, leave the line out.
-- The memory of an org with `notes = false` stays on the device. `scrat notes files` refuses it: do not read it.
+- The memory of an org with `notes = false`, or of a folder that `[notes] skip` names, stays on the device.
+  `scrat notes files` refuses it: do not read it.
 - Never delete or change a built-in memory file. Never run `git commit --no-verify`: the pre-commit check stops a
   commit with a pattern hit, and only the owner may go around it.
 - Facts go to the notes of the repo that they are about, which is not always the repo of the folder.
@@ -53,6 +54,8 @@ note. `scrat install` sets `SCRAT_HOME`, so the `scrat` commands find the notes 
 8. Log each source file of the round:
    - written: `scrat notes log <SOURCE>... --action write --target <knowledge-relative note>`;
    - a proposed rule: `scrat notes log <SOURCE> --action rule --target <the CLAUDE.md path>`;
+   - moved to a place outside the notes that the owner chose: `scrat notes log <SOURCE> --action move --target
+     <the place>`;
    - dropped by the owner or class D: `scrat notes log <SOURCE>... --action drop`.
    A write refuses a target note with a pattern hit: remove the value, then log again.
 9. Run `scrat notes files <repo>` again: it shows "Nothing new" when each file is logged.

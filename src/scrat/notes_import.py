@@ -3,9 +3,10 @@
 
 - `scrat notes files REPO [--all]`: the topic files of the built-in memory of one repo (or org folder), with their
   source ID, state, type, pattern hits and path, so the agent can read them. Read only.
-- `scrat notes log SOURCE... --action write|rule|drop [--target T]`: one import log row for each source file
+- `scrat notes log SOURCE... --action write|rule|move|drop [--target T]`: one import log row for each source file
   (logs/notes/DEVICE/YYYY-MM.jsonl, D11): time, device, source, blob hash, action, target. No note text. A write
-  needs a target note under knowledge/ with no pattern hit, so a value of a source file never enters the notes.
+  needs a target note under knowledge/ with no pattern hit, so a value of a source file never enters the notes. A
+  move names a place outside the notes that the owner chose, such as a file of another private repo.
 - `scrat notes check`: the pre-commit check of the notes repo (D9). It scans the staged files for the patterns of
   the scan and stops the commit on a hit (the file and the kind, never the value).
 - The hook: `.git/hooks/pre-commit` of the notes repo, written by `scrat install --apply` and by the daily sync.
@@ -21,7 +22,7 @@ import subprocess
 from . import notes_scan
 from . import repo_map
 
-ACTIONS = ("write", "rule", "drop")
+ACTIONS = ("write", "rule", "move", "drop")
 HOOK_MARK = "scrat pre-commit, written by scrat install: the secret check of the notes (notes build D9)"
 TYPE = re.compile(r"^\s*type:\s*(\w+)", re.M)
 
@@ -52,8 +53,9 @@ def files_report(cfg, home, claude_dir, repo, everything=False):
     folders, rows = files(cfg, home, claude_dir, repo, everything)
     if not folders:
         return f"No built-in memory folder matches {repo}. `scrat notes scan` lists the repos."
-    if all(notes_scan.stays_out(cfg, f.org) for f in folders):
-        return f"The memory of {repo} stays on this device (org {folders[0].org}, D7): no import."
+    if all(notes_scan.left_out(cfg, f) for f in folders):
+        why = "`[notes] skip` names it" if folders[0].skipped else f"org {folders[0].org}, D7"
+        return f"The memory of {repo} stays on this device ({why}): no import."
     lines = [f"# Memory files: {repo}, {len(rows)} {'files' if everything else 'new or changed'}", "",
              "Read each file before you sort it. Source is the ID for `scrat notes log`.", "",
              "| # | State | Type | Source | Hits | File |", "| --- | --- | --- | --- | --- | --- |"]
@@ -81,8 +83,9 @@ def check_target(home, action, target):
     if action == "drop":
         return target or ""
     if not target or "\n" in target:
-        raise SystemExit(f"--target is needed for {action}: a note under knowledge/, or the CLAUDE.md of the rule")
-    if action == "rule":
+        raise SystemExit(f"--target is needed for {action}: a note under knowledge/, the CLAUDE.md of the rule, or "
+                         "the place outside the notes of a move")
+    if action in ("rule", "move"):
         return target
     knowledge = (Path(home) / "knowledge").resolve()
     note = (knowledge / target).resolve()
