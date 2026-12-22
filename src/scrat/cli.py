@@ -64,11 +64,13 @@ def parser():
     notes = commands.add_parser("notes", help="what the notes do not know yet: scan the docs boards and the "
                                 "built-in Claude Code memory (read only); build the index notes and their "
                                 "Proposals blocks (a preview without --apply)")
-    notes.add_argument("action", choices=["scan", "build", "files", "log", "check", "point"], help="scan: one table for "
+    notes.add_argument("action", choices=["scan", "build", "files", "log", "check", "point", "retire-plan"],
+                       help="scan: one table for "
                        "each org, the pattern hits (no values) and the next steps; build: the missing index notes and "
                        "the Proposals block of each index note; files REPO: the memory files of one repo to import; "
                        "log SOURCE...: one import log row each; check: the pre-commit secret check of the staged "
-                       "files; point: the autoMemoryDirectory of each imported folder (a preview without --apply)")
+                       "files; point: the autoMemoryDirectory of each imported folder (a preview without --apply); "
+                       "retire-plan: the notes that are likely outdated, with the reason of each (read only)")
     notes.add_argument("items", nargs="*", help="files: the repo (short name, key or folder); log: the source IDs")
     notes.add_argument("--org", help="scan, build: only the repos of this org")
     notes.add_argument("--apply", action="store_true", help="build, point: write; without it, a preview only")
@@ -245,6 +247,10 @@ def main(argv=None):
         print(freshness.run(cfg, args.repo)[1])
         return 0
     if args.command == "notes":
+        if args.action == "retire-plan":
+            from . import notes_retire
+            print(notes_retire.report(cfg, home))
+            return 0
         if args.action == "point":
             from . import agent_files, notes_pointer
             print("\n".join(notes_pointer.run(cfg, home, agent_files.claude_home(), args.apply)))
