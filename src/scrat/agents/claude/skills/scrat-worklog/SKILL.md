@@ -1,6 +1,6 @@
 ---
 name: scrat-worklog
-description: Review the due work of every repo of the org (overdue and today tasks, board reviews, docs reviews due, closed issues with new comments of the owner, agent-todo issues, the weekly quality run), check each due and agent-todo issue (close it when it passed, else comment what was found and remove the label agent-todo), do the items that the owner picks, and close each finished item in the worklog. Use when the owner types /scrat-worklog, picks "Run /scrat-worklog now" at the daily ask of the start hook, or asks to check and do the worklog to-dos. Do not use for one task that the owner names, or to add new tasks.
+description: Review the due work of every repo of the org (overdue and today tasks, board reviews, docs reviews due, closed issues with new comments of the owner, agent-todo issues, the weekly quality run), check each due and agent-todo issue (close it when it passed, else comment what was found and remove the label agent-todo), do the items that the owner picks, and close each finished item in the worklog. Use when the owner types /scrat-worklog (also as the first prompt of a dispatched session), picks "Run /scrat-worklog now" at the daily ask of the start hook, or asks to check and do the worklog to-dos. Do not use for one task that the owner names, or to add new tasks.
 argument-hint: "[org]"
 ---
 
@@ -104,7 +104,13 @@ folder. `T` below is the tasks command that the table head names, such as `scrat
 
 ## The daily ask
 - The start hook adds the ask at the first session of the day of each org on each device, when the org has due work.
-- In the first reply, ask the owner once with AskUserQuestion, then go on with the owner's request:
+- When the owner's first prompt is `/scrat-worklog`, do not ask: follow the steps above.
+- Else, in the first reply, ask the owner once with AskUserQuestion, then go on with the owner's request. The
+  options, in this order:
+  - "Dispatch to a new session (Recommended)": start a new session with the prompt `/scrat-worklog <org>`, then go
+    on with the request in this session. Use a tool that starts or suggests a session, such as `suggestSession` of
+    the VS Code extension. With no such tool, give the owner the line `claude "/scrat-worklog <org>"` for a new
+    terminal in the same folder. Change nothing else: the new session runs `T daily`, which answers the ask;
   - "Run /scrat-worklog now": follow the steps above;
   - "Ask in the next session": change nothing;
   - "Skip today": run `T daily --skip`.

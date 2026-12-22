@@ -111,6 +111,12 @@ class DailyTest(unittest.TestCase):
                       "in 2 repos", lines[0])
         self.assertIn("scrat tasks --org test daily --skip", "\n".join(lines))
         self.assertIn("/scrat-worklog", "\n".join(lines))
+        options = [line for line in lines if line.startswith('- "')]
+        self.assertEqual([o.split('"')[1] for o in options], ["Dispatch to a new session (Recommended)",
+                                                              "Run /scrat-worklog now", "Ask in the next session",
+                                                              "Skip today"])       # the default first; at most 4
+        self.assertIn('claude "/scrat-worklog test"', options[0])          # no session tool: the line for a terminal
+        self.assertIn("first prompt is /scrat-worklog, do not ask", lines[0])  # the dispatched session runs at once
         self.assertEqual(daily.start_lines(self.project(), self.cfg, TODAY, "compact", "scrat tasks"), [])
         daily.mark("test", TODAY, "skip")
         self.assertEqual(daily.start_lines(self.project(), self.cfg, TODAY, "startup", "scrat tasks"), [])
