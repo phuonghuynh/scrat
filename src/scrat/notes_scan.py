@@ -41,6 +41,8 @@ class Proposal:
     section: str        # Live or Design
     title: str
     folder: str         # the proposal folder (or file) name, such as 202612221228-notes-build
+    href: str = ""      # the link of the row, relative to the board
+    status: str = ""    # Live: "live since DATE, review on DATE"; Design: the Status cell
 
 
 @dataclass
@@ -50,6 +52,9 @@ class Board:
     repo: str
     org: str | None
     rows: list[Proposal]
+    top: Path | None = None     # the source checkout
+    folder: Path | None = None  # the docs folder
+    path: Path | None = None    # the board file
 
 
 @dataclass
@@ -100,17 +105,35 @@ def known_folders(cfg, user_home=None):
     return out
 
 
+def plain(cell):
+    """A board cell as one line of text: a Markdown link becomes its text."""
+    return " ".join(designs.LINK.sub(lambda m: m.group(1), cell).split())
+
+
+def row_status(section, header, parts):
+    def cell(name):
+        return plain(parts[header.index(name)]) if name in header and header.index(name) < len(parts) else ""
+    if section == "Live":
+        since, review = cell("live since"), cell("review on")
+        return ", ".join(x for x in (since and f"live since {since}", review and f"review on {review}") if x)
+    return cell("status")
+
+
 def proposal_rows(text):
-    """[Proposal] of the Live and Design tables of a board, in board order."""
+    """[Proposal] of the Live and Design tables of a board, in board order. The columns by their header names."""
     out = []
     for section, pattern in SECTIONS.items():
         match = pattern.search(text)
-        for line in (match.group(1).splitlines() if match else []):
-            parts = designs.cells(line) if line.lstrip().startswith("|") else []
+        lines = [l for l in match.group(1).splitlines() if l.lstrip().startswith("|")] if match else []
+        header = [name.lower() for name in designs.cells(lines[0])] if lines else []
+        for line in lines[1:]:
+            parts = designs.cells(line)
             link = designs.LINK.search(parts[0]) if parts else None
             if link:
-                folder = link.group(2).removeprefix("./").split("/")[0].removesuffix(".md")
-                out.append(Proposal(section, " ".join(link.group(1).split()), folder))
+                href = link.group(2)
+                folder = href.removeprefix("./").split("/")[0].removesuffix(".md")
+                out.append(Proposal(section, " ".join(link.group(1).split()), folder, href,
+                                    row_status(section, header, parts)))
     return out
 
 
@@ -128,7 +151,8 @@ def boards(cfg):
         top = folder.parent if folder.name == "docs" and (folder.parent / ".git").exists() else folder
         project = repo_map.find_project(top, cfg, {})
         key = project.key if project and is_repo(project.key) else None
-        out.append(Board(name, key, project.name if project else name, project.org if project else None, rows))
+        out.append(Board(name, key, project.name if project else name, project.org if project else None, rows,
+                         project.top if project else None, folder, board))
     return out
 
 
@@ -286,8 +310,9 @@ def report(cfg, home, found, today=None, org=None):
         "repos with no index note",
         f"{sum(c['missing'] for c in shown)} board rows not in their index note",
         f"{sum(c['new'] + c['changed'] for c in shown)} memory files new or changed",
-        f"{len(hits)} files with pattern hits"]) + ". The notes build design writes them: P2 `scrat notes build`, "
-        "P3 the skill `scrat-build-notes`."]
+        f"{len(hits)} files with pattern hits"]) + ". `scrat notes build` writes the index note of each repo with "
+        "a board, and its Proposals block (a preview without --apply); P3 of the notes build design, the skill "
+        "`scrat-build-notes`, imports the memory files."]
     return "\n".join(lines)
 
 

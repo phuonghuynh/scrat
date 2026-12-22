@@ -19,7 +19,7 @@ also stop the agent before it reads a secret file, or ends a task with no log.
 | Keys for one command only | `scrat creds run NAME -- CMD`: a SOPS + age store in git. The keys go only to the environment of `CMD`, and its output shows them as `***`. You approve each run, or one name for the day |
 | One setup on each device | One home, `~/.scrat`, like `~/.claude`. The first session of the day pulls it and installs the hooks, skills and `CLAUDE.md` again (symlink, junction or copy). Tested on macOS and Windows |
 | Tasks with a history | A worklog on a GitHub Project that opens on a Timeline view (`scrat tasks setup-project` makes it): `scrat tasks log`, `add`, `done`. The agent reads a Markdown copy. `/scrat-worklog` reviews the due work of the org: it checks each due and agent-todo issue, closes the ones that passed and comments on the others (`scrat tasks note`), and does the items that you pick |
-| Notes that stay true | `scrat freshness` finds notes whose links, code paths or dates no longer match the code and docs. The agent marks each note that it read as ok, stale or wrong; `scrat recall-report` lists the notes to fix first. `scrat notes scan` lists what the notes do not know yet: the proposal rows of the docs boards that no index note names, and the built-in Claude Code memory that is not in the notes (pattern hits by kind, never a value). `scrat eval` runs your search tests (recall@5, MRR), and `scrat judge` checks the agents' verdicts with a second model, off until `scrat judge setup` turns it on. The skills `/scrat-docs` and `/scrat-fix-notes` keep the docs and the notes in shape |
+| Notes that stay true | `scrat freshness` finds notes whose links, code paths or dates no longer match the code and docs. The agent marks each note that it read as ok, stale or wrong; `scrat recall-report` lists the notes to fix first. `scrat notes scan` lists what the notes do not know yet: the proposal rows of the docs boards that no index note names, and the built-in Claude Code memory that is not in the notes (pattern hits by kind, never a value). `scrat notes build --apply` writes the index note of each repo with a docs board, and a Proposals block in it that the next run makes again from the board. `scrat eval` runs your search tests (recall@5, MRR), and `scrat judge` checks the agents' verdicts with a second model, off until `scrat judge setup` turns it on. The skills `/scrat-docs` and `/scrat-fix-notes` keep the docs and the notes in shape |
 | A trace that you can browse | `scrat trace up` starts a self-hosted [Langfuse](https://langfuse.com/) on this machine (Docker). `scrat trace export` sends it the sessions of the recall log: paths, versions and scores, no note text. `scrat quality weekly` runs all the checks once a week |
 
 scrat has no server and no telemetry. Logs keep paths, versions and counts, never prompt text.
@@ -44,7 +44,7 @@ macOS, Linux, or Windows with Git Bash. Git, [uv](https://docs.astral.sh/uv/),
 ## Manual setup
 
 ```sh
-uv tool install git+https://github.com/phuonghuynh/scrat@v0.8.0
+uv tool install git+https://github.com/phuonghuynh/scrat@v0.9.0
 scrat init                        # the home ~/.scrat and your private repo .scrat (asks first)
 scrat memory up --client claude   # the local search stack and its MCP server
 scrat install --apply             # hooks, SCRAT_HOME, agent files and the recall rule

@@ -11,7 +11,8 @@ The steps run in order; a failed step does not stop the next ones.
    state is `off`: not a failed step, so the streak goes on.
 6. clean: the plans of `scrat trace clean` and `scrat trace prune`. Nothing is deleted: the owner applies a plan
    with --apply.
-7. worklog: closes the open "Quality weekly" task of today or before, adds the next one in 7 days, and adds the
+7. notes: `scrat notes build --apply`: the missing index notes and the Proposals blocks (notes build D12).
+8. worklog: closes the open "Quality weekly" task of today or before, adds the next one in 7 days, and adds the
    "Langfuse quarterly upgrade" task for the next quarter when none is open. The tasks belong to the notes
    repo, in the calendar of its org.
 Then one `weekly` row in the quality log: the state of each step and the numbers. The goal: 4 runs in a
@@ -173,6 +174,8 @@ def summary(day, states, facts, runs):
         todo.append("read the clean-up plan, then run trace clean --apply or trace prune --apply")
     if failed:
         todo.append("fix the failed steps: " + ", ".join(failed))
+    if facts.get("notes_changed"):
+        todo.append(f"read the {facts['notes_changed']} index notes that notes build wrote, then scrat publish")
     todo.append("commit eval/results.md and logs/quality")
     return "\n".join(lines + ["Next: " + "; ".join(todo) + "."])
 

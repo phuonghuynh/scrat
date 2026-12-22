@@ -62,10 +62,13 @@ def parser():
     report = commands.add_parser("recall-report", help="the weekly report of the context trace (read only)")
     report.add_argument("--since", type=date.fromisoformat, metavar="YYYY-MM-DD", help="default: 7 days ago")
     notes = commands.add_parser("notes", help="what the notes do not know yet: scan the docs boards and the "
-                                "built-in Claude Code memory (read only)")
-    notes.add_argument("action", choices=["scan"], help="scan: one table for each org, the pattern hits (no values) "
-                       "and the next steps")
+                                "built-in Claude Code memory (read only); build the index notes and their "
+                                "Proposals blocks (a preview without --apply)")
+    notes.add_argument("action", choices=["scan", "build"], help="scan: one table for each org, the pattern hits "
+                       "(no values) and the next steps; build: the missing index notes and the Proposals block of "
+                       "each index note")
     notes.add_argument("--org", help="only the repos of this org")
+    notes.add_argument("--apply", action="store_true", help="build: write and index; without it, a preview only")
     links = commands.add_parser("check-links", help="check the links and decision records of docs repos (read only)")
     links.add_argument("folders", nargs="*", type=Path, help="docs folders (default: each repo of the [docs] table)")
 
@@ -234,6 +237,10 @@ def main(argv=None):
         print(freshness.run(cfg, args.repo)[1])
         return 0
     if args.command == "notes":
+        if args.action == "build":
+            from . import notes_build
+            print(notes_build.run(cfg, home, args.apply, args.org))
+            return 0
         from . import agent_files, notes_scan
         print(notes_scan.run(cfg, home, agent_files.claude_home(), args.org))
         return 0
