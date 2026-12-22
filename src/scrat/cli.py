@@ -64,11 +64,18 @@ def parser():
     notes = commands.add_parser("notes", help="what the notes do not know yet: scan the docs boards and the "
                                 "built-in Claude Code memory (read only); build the index notes and their "
                                 "Proposals blocks (a preview without --apply)")
-    notes.add_argument("action", choices=["scan", "build"], help="scan: one table for each org, the pattern hits "
-                       "(no values) and the next steps; build: the missing index notes and the Proposals block of "
-                       "each index note")
-    notes.add_argument("--org", help="only the repos of this org")
+    notes.add_argument("action", choices=["scan", "build", "files", "log", "check"], help="scan: one table for "
+                       "each org, the pattern hits (no values) and the next steps; build: the missing index notes and "
+                       "the Proposals block of each index note; files REPO: the memory files of one repo to import; "
+                       "log SOURCE...: one import log row each; check: the pre-commit secret check of the staged "
+                       "files")
+    notes.add_argument("items", nargs="*", help="files: the repo (short name, key or folder); log: the source IDs")
+    notes.add_argument("--org", help="scan, build: only the repos of this org")
     notes.add_argument("--apply", action="store_true", help="build: write and index; without it, a preview only")
+    notes.add_argument("--all", action="store_true", help="files: also the files that are imported")
+    notes.add_argument("--action", dest="log_action", choices=["write", "rule", "drop"],
+                       help="log: write (the fact is in the target note), rule (a proposed CLAUDE.md line), drop")
+    notes.add_argument("--target", help="log: the note under knowledge/, or the CLAUDE.md of a rule")
     links = commands.add_parser("check-links", help="check the links and decision records of docs repos (read only)")
     links.add_argument("folders", nargs="*", type=Path, help="docs folders (default: each repo of the [docs] table)")
 
@@ -237,6 +244,21 @@ def main(argv=None):
         print(freshness.run(cfg, args.repo)[1])
         return 0
     if args.command == "notes":
+        if args.action in ("files", "log", "check"):
+            from . import agent_files, notes_import
+            if args.action == "check":
+                lines, code = notes_import.check(Path.cwd())
+                print("\n".join(lines)) if lines else None
+                return code
+            if args.action == "files":
+                if len(args.items) != 1:
+                    raise SystemExit("Give one repo: scrat notes files REPO")
+                print(notes_import.files_report(cfg, home, agent_files.claude_home(), args.items[0], args.all))
+                return 0
+            _, local = repo_map.load_maps()
+            print("\n".join(notes_import.log(cfg, local, home, agent_files.claude_home(), args.items,
+                                             args.log_action, args.target)))
+            return 0
         if args.action == "build":
             from . import notes_build
             print(notes_build.run(cfg, home, args.apply, args.org))

@@ -119,6 +119,8 @@ def run(home, local_map, apply=False, replace=False, remove=False, import_home=F
             lines.append(f"recall rule {'keep' if has else 'add'}: {file}")
             if apply and not has:
                 add_rule(file)
+        from . import notes_import
+        lines.append(notes_import.install_hook(home, apply))
         if not Path(local_map).is_file():
             target = home / "scrat.local.toml"
             lines.append(f"new {target.name}:\n{local_text(home)}")
