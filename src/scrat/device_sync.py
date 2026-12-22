@@ -154,7 +154,8 @@ def pull(root):
 
 
 def apply(home, local_map):
-    """Install the hooks when they drift (only when this version has them); make missing or broken agent-file links."""
+    """Install the hooks when they drift (only when this version has them), the pre-commit check of the notes repo
+    when it is missing or old; make missing or broken agent-file links."""
     from . import agent_files, hook_setup, install
     applied = []
     due = [d for d in hook_setup.drift(home, local_map) if d in ("hooks", hook_setup.ENV_KEY)]
@@ -164,6 +165,13 @@ def apply(home, local_map):
             applied.append(" and ".join(due))
         except (OSError, ValueError) as error:
             applied.append(f"hooks failed ({type(error).__name__})")
+    from . import notes_import
+    if notes_import.hook_state(home) in ("add", "update"):
+        try:
+            notes_import.install_hook(home, apply=True)
+            applied.append("the notes pre-commit check")
+        except OSError as error:
+            applied.append(f"the notes pre-commit check failed ({type(error).__name__})")
     agents = Path(home) / "agents"
     if agents.is_dir():
         report = agent_files.install(apply=True, agents=agents)
