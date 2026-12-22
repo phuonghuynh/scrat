@@ -5,6 +5,9 @@
   today, agent to-dos, docs reviews due) and the state file has no answer of today. The agent asks the owner in its
   first reply. `scrat tasks daily` writes `run`, `scrat tasks daily --skip` writes `skip`; with no answer, the next session
   of the day asks again. No ask after a compaction.
+- The default answer (owner request, 2026-12-22): dispatch the review to a new session with the first prompt
+  `/scrat-worklog ORG`, so the owner goes on with the current request. The new session runs `scrat tasks daily`, which
+  writes `run`. A session whose first prompt is `/scrat-worklog` does not ask.
 - `scrat tasks daily` prints one numbered table of the due work of every repo of the org. The skill scrat-worklog
   (agents/claude/skills/) runs it, does the items that the owner picks and closes each finished item.
 - The start hook part reads files only: the worklog read copy, the agent-todo state file and the docs boards.
@@ -27,6 +30,7 @@ from . import worklog
 TITLE = 90
 COMMENT_TITLE = 160         # a closed issue row holds its title and the last comment of the owner
 STATE_NAME = "daily-review.json"
+DISPATCH = "Dispatch to a new session"     # the default answer of the daily ask (owner request, 2026-12-22)
 REVIEW_CLOSE = "scrat-docs review, then T reviews --apply"
 FOUND = '"what it found"'
 
@@ -180,6 +184,11 @@ def org_items(cfg, org, calendar, today, todo_items=None, closed_items=None):
                    org_todos(closed_items, tasks, worklog_org)), problems
 
 
+def dispatch_prompt(org):
+    """The first prompt of the session that the answer "Dispatch to a new session" starts."""
+    return f"/scrat-worklog {org}"
+
+
 def start_lines(project, cfg, today, source, cli):
     """The daily ask for the start hook: one block, or [] (answered today, nothing due, a compaction). Files only."""
     org = project.org
@@ -190,9 +199,14 @@ def start_lines(project, cfg, today, source, cli):
     if not n["overdue"] + n["today"] + n["docs"] + n["comments"] + n["todos"]:
         return []
     repos = len({i.repo for i in items if i.when != "no date"})
+    prompt = dispatch_prompt(org)
     return [f"Daily review of the org {org} (asked once a day on this device; no answer yet today): {phrase(n)}, in "
             f"{repos} repos. In your first reply, ask the owner once with AskUserQuestion, then go on with the "
-            "request. The options:",
+            f"request. When the owner's first prompt is /scrat-worklog, do not ask: run it. The options, in this order:",
+            f'- "{DISPATCH} (Recommended)": start a new session with the prompt {prompt}, then go on with the '
+            "request here. Use a tool that starts or suggests a session (such as suggestSession, title "
+            f'"Worklog review: {org}"). With no such tool, give the owner this line for a new terminal in this '
+            f"folder: claude \"{prompt}\". Change nothing else: the new session answers the ask.",
             '- "Run /scrat-worklog now": invoke the skill scrat-worklog.',
             '- "Ask in the next session": change nothing.',
             f'- "Skip today": run {cli} --org {org} daily --skip.',
