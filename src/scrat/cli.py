@@ -64,14 +64,14 @@ def parser():
     notes = commands.add_parser("notes", help="what the notes do not know yet: scan the docs boards and the "
                                 "built-in Claude Code memory (read only); build the index notes and their "
                                 "Proposals blocks (a preview without --apply)")
-    notes.add_argument("action", choices=["scan", "build", "files", "log", "check"], help="scan: one table for "
+    notes.add_argument("action", choices=["scan", "build", "files", "log", "check", "point"], help="scan: one table for "
                        "each org, the pattern hits (no values) and the next steps; build: the missing index notes and "
                        "the Proposals block of each index note; files REPO: the memory files of one repo to import; "
                        "log SOURCE...: one import log row each; check: the pre-commit secret check of the staged "
-                       "files")
+                       "files; point: the autoMemoryDirectory of each imported folder (a preview without --apply)")
     notes.add_argument("items", nargs="*", help="files: the repo (short name, key or folder); log: the source IDs")
     notes.add_argument("--org", help="scan, build: only the repos of this org")
-    notes.add_argument("--apply", action="store_true", help="build: write and index; without it, a preview only")
+    notes.add_argument("--apply", action="store_true", help="build, point: write; without it, a preview only")
     notes.add_argument("--all", action="store_true", help="files: also the files that are imported")
     notes.add_argument("--action", dest="log_action", choices=["write", "rule", "drop"],
                        help="log: write (the fact is in the target note), rule (a proposed CLAUDE.md line), drop")
@@ -244,6 +244,10 @@ def main(argv=None):
         print(freshness.run(cfg, args.repo)[1])
         return 0
     if args.command == "notes":
+        if args.action == "point":
+            from . import agent_files, notes_pointer
+            print("\n".join(notes_pointer.run(cfg, home, agent_files.claude_home(), args.apply)))
+            return 0
         if args.action in ("files", "log", "check"):
             from . import agent_files, notes_import
             if args.action == "check":

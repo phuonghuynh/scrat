@@ -155,7 +155,7 @@ def pull(root):
 
 def apply(home, local_map):
     """Install the hooks when they drift (only when this version has them), the pre-commit check of the notes repo
-    when it is missing or old; make missing or broken agent-file links."""
+    when it is missing or old, the memory pointers of the imported folders; make missing or broken agent-file links."""
     from . import agent_files, hook_setup, install
     applied = []
     due = [d for d in hook_setup.drift(home, local_map) if d in ("hooks", hook_setup.ENV_KEY)]
@@ -172,6 +172,13 @@ def apply(home, local_map):
             applied.append("the notes pre-commit check")
         except OSError as error:
             applied.append(f"the notes pre-commit check failed ({type(error).__name__})")
+    from . import notes_pointer, repo_map
+    try:
+        pointed = notes_pointer.apply_missing(home, repo_map.load_maps()[0], agent_files.claude_home())
+        if pointed:
+            applied.append(f"{pointed} memory pointers")
+    except (OSError, ValueError) as error:
+        applied.append(f"the memory pointers failed ({type(error).__name__})")
     agents = Path(home) / "agents"
     if agents.is_dir():
         report = agent_files.install(apply=True, agents=agents)
