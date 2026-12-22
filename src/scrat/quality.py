@@ -126,6 +126,7 @@ def worklog_step(home, cfg, local, today, dry_run):
 def weekly(home, dry_run=False):
     """`scrat quality weekly`. Returns the exit code: 1 when a step failed."""
     from . import judge as judge_module
+    from . import notes_build
     from . import quality_weekly as qw
     from . import recall_eval
     from . import recall_report
@@ -141,6 +142,7 @@ def weekly(home, dry_run=False):
         ("report", lambda: qw.report_step(recall_report.run(cfg))),
         ("judge", lambda: qw.judge_step(judge_module.run_sample(cfg, os.environ, dry_run=dry_run))),
         ("clean", lambda: qw.clean_step(trace_admin.clean(False), prune(home, False))),
+        ("notes", lambda: notes_build.weekly_step(cfg, home, dry_run)),
         ("worklog", lambda: worklog_step(home, cfg, local, date.today(), dry_run)),
     ]
     text, failed = qw.run(steps, dry_run, local)
