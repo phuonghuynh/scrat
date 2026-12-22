@@ -85,7 +85,8 @@ class NotesImportTest(unittest.TestCase):
                  (["github.com/o/app:fact.md"], "write", None, "--target is needed"),
                  (["github.com/o/app:fact.md"], "write", "repos/github.com/o/app/missing.md", "write the note first"),
                  (["github.com/o/app:fact.md"], "write", "../outside.md", "write the note first"),
-                 (["github.com/o/app:fact.md"], "move", "x", "--action is one of"),
+                 (["github.com/o/app:fact.md"], "copy", "x", "--action is one of"),
+                 (["github.com/o/app:fact.md"], "move", None, "--target is needed"),
                  ([], "drop", None, "Give the source IDs")]
         for ids, action, target, reason in cases:
             with self.assertRaises(SystemExit) as caught:
@@ -98,6 +99,8 @@ class NotesImportTest(unittest.TestCase):
         self.assertNotIn(FAKE_KEY, str(caught.exception))
         self.assertIn("drop", self.log(["github.com/o/app:key.md"], "drop")[0])
         self.assertIn("rule -> app/CLAUDE.md", self.log(["github.com/o/app:fact.md"], "rule", "app/CLAUDE.md")[0])
+        self.assertIn("move -> o/private:profile.md", self.log(["github.com/o/app:fact.md"], "move",
+                                                               "o/private:profile.md")[0])
 
     def test_the_check_of_staged_files(self):
         git(self.home, "init", "-q")

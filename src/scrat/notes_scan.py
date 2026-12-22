@@ -14,7 +14,9 @@ It reads files, and asks local git for the repo of a folder. No network, no mode
 - The owner of a folder: an org folder of [groups], else its git repo, else the org of its group (a folder that is
   not a repo goes to the org, D5).
 - The memory of an org with `notes = false` in its [orgs] table (another employer, D7), or of the org "skip", stays
-  on the device: the scan gives its count only, and never reads it.
+  on the device: the scan gives its count only, and never reads it. So does a folder that `[notes] skip` names (a
+  path under work_root, in the local config of the device): the owner left it out (P5, 2026-12-22).
+- An unmatched folder shows under "Not imported" only while it has a new or changed file.
 """
 from dataclasses import dataclass, field
 from datetime import date
@@ -74,6 +76,7 @@ class MemoryFolder:
     org: str | None
     files: list[TopicFile] = field(default_factory=list)
     count: int = 0              # the topic files (also for a skipped folder, which is not read)
+    skipped: bool = False       # named by `[notes] skip`: the owner left it out
 
 
 def folder_form(path):
@@ -184,6 +187,16 @@ def stays_out(cfg, org):
     return org == "skip" or (cfg.get("orgs", {}).get(org) or {}).get("notes") is False
 
 
+def left_out(cfg, folder):
+    """True when the memory of a folder stays on the device: its org stays out, or `[notes] skip` names it."""
+    return stays_out(cfg, folder.org) or folder.skipped
+
+
+def skip_names(cfg):
+    """The folders of `[notes] skip`, as paths under work_root."""
+    return {Path(p).as_posix().strip("/") for p in (cfg.get("notes") or {}).get("skip", [])}
+
+
 def owner_of(path, cfg):
     """(key, repo, org) of a session folder: an org folder of [groups], else its git repo, else a folder of a group
     (key folder/REL), else (None, name, None)."""
@@ -216,7 +229,10 @@ def memory_folders(cfg, claude_dir, home, user_home=None):
         path = known.get(project_dir.name)
         key, repo, org = owner_of(path, cfg) if path else (None, project_dir.name, None)
         folder = MemoryFolder(project_dir.name, path, key, repo, org, count=len(topic))
-        if not stays_out(cfg, org):
+        work = Path(cfg.get("work_root", Path.home())).expanduser().resolve()
+        if path and path.resolve().is_relative_to(work):
+            folder.skipped = path.resolve().relative_to(work).as_posix() in skip_names(cfg)
+        if not left_out(cfg, folder):
             for file in topic:
                 version = reads.version(file) or ""
                 seen = log.get(source_id(folder, file.name))
@@ -265,7 +281,7 @@ def report(cfg, home, found, today=None, org=None):
         cells["missing"] += sum(text is None or p.folder not in text for p in board.rows)
     skipped, unmatched = [], []
     for folder in folders:
-        if stays_out(cfg, folder.org):
+        if left_out(cfg, folder):
             skipped.append(folder)
             continue
         if folder.key is None:
@@ -295,11 +311,15 @@ def report(cfg, home, found, today=None, org=None):
             memory = f"{cells['new']} / {cells['changed']} / {cells['imported']}" if cells["memory"] else "–"
             lines.append(f"| {cells['repo']} | {note} | {cells['rows']} | {cells['missing']} | {memory} | "
                          f"{cells['hits']} |")
-    if org is None and (skipped or unmatched):
+    open_unmatched = [(f, sum(t.state in ("new", "changed") for t in f.files)) for f in unmatched]
+    open_unmatched = [(f, n) for f, n in open_unmatched if n]
+    if org is None and (skipped or open_unmatched):
         lines += ["", "## Not imported", ""]
-        lines += [f"- org {f.org} (its memory stays on this device, D7): {f.repo} ({f.count} files)" for f in skipped]
-        lines += [f"- no repo and no org folder: {f.folder} ({f.count} files)" for f in unmatched]
-    hits = [(f, t) for f in folders if not stays_out(cfg, f.org) and org in (None, f.org) for t in f.files if t.hits]
+        lines += [f"- left out by `[notes] skip`: {f.repo} ({f.count} files)" if f.skipped else
+                  f"- org {f.org} (its memory stays on this device, D7): {f.repo} ({f.count} files)" for f in skipped]
+        lines += [f"- no repo and no org folder: {f.folder} ({n} of {f.count} files new or changed)"
+                  for f, n in open_unmatched]
+    hits = [(f, t) for f in folders if not left_out(cfg, f) and org in (None, f.org) for t in f.files if t.hits]
     if hits:
         lines += ["", "## Pattern hits", "", "The file and the kind only. Move each value to the credentials store "
                   "before its import; the note keeps the catalog name.", ""]
@@ -311,8 +331,8 @@ def report(cfg, home, found, today=None, org=None):
         f"{sum(c['missing'] for c in shown)} board rows not in their index note",
         f"{sum(c['new'] + c['changed'] for c in shown)} memory files new or changed",
         f"{len(hits)} files with pattern hits"]) + ". `scrat notes build` writes the index note of each repo with "
-        "a board, and its Proposals block (a preview without --apply); P3 of the notes build design, the skill "
-        "`scrat-build-notes`, imports the memory files."]
+        "a board, and its Proposals block (a preview without --apply); the skill `scrat-build-notes` imports the "
+        "memory files; `scrat notes point` then sends new memory of the folder into the notes."]
     return "\n".join(lines)
 
 

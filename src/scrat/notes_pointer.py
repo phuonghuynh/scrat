@@ -143,7 +143,7 @@ def plan(cfg, home, claude_dir):
     points, waiting = [], []
     for folder in notes_scan.memory_folders(cfg, claude_dir, home):
         target = memory_dir(home, folder)
-        if notes_scan.stays_out(cfg, folder.org) or folder.path is None or target is None:
+        if notes_scan.left_out(cfg, folder) or folder.path is None or target is None:
             continue
         open_files = sum(t.state in ("new", "changed") for t in folder.files)
         if not any(t.state == "imported" for t in folder.files):

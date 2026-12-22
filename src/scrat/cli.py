@@ -73,8 +73,9 @@ def parser():
     notes.add_argument("--org", help="scan, build: only the repos of this org")
     notes.add_argument("--apply", action="store_true", help="build, point: write; without it, a preview only")
     notes.add_argument("--all", action="store_true", help="files: also the files that are imported")
-    notes.add_argument("--action", dest="log_action", choices=["write", "rule", "drop"],
-                       help="log: write (the fact is in the target note), rule (a proposed CLAUDE.md line), drop")
+    notes.add_argument("--action", dest="log_action", choices=["write", "rule", "move", "drop"],
+                       help="log: write (the fact is in the target note), rule (a proposed CLAUDE.md line), move (to "
+                            "a place outside the notes), drop")
     notes.add_argument("--target", help="log: the note under knowledge/, or the CLAUDE.md of a rule")
     links = commands.add_parser("check-links", help="check the links and decision records of docs repos (read only)")
     links.add_argument("folders", nargs="*", type=Path, help="docs folders (default: each repo of the [docs] table)")
