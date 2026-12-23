@@ -1,6 +1,6 @@
 [project]
 name = "scrat"
-version = "0.13.0"
+version = "0.14.0"
 description = "Memory and guard rails for coding agents, kept in git"
 readme = "README.md"
 license = "Apache-2.0"

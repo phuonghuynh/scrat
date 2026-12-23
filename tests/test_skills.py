@@ -23,6 +23,17 @@ class SkillTest(unittest.TestCase):
                 if not link.startswith("http"):
                     self.assertTrue((skill.parent / link).is_file(), f"{skill}: {link}")
 
+    def test_the_skills_follow_the_monthly_design_review(self):
+        from scrat import monthly_actions
+        texts = {name: (init.AGENTS / "claude" / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+                 for name in ("scrat-docs", "scrat-worklog")}
+        for name, text in texts.items():
+            self.assertEqual(set(re.findall(r"daily --(\w+)", text)) - {"skip"}, set(monthly_actions.ACTIONS), name)
+            self.assertNotIn("December", text, name)                     # the yearly check is in January
+        for title in ("Decide the build date of an old design", "Put a design on hold"):
+            self.assertIn(f"## {title}\n", texts["scrat-docs"])          # the skill scrat-worklog names both
+            self.assertIn(title, " ".join(texts["scrat-worklog"].split()))
+
 
 if __name__ == "__main__":
     unittest.main()

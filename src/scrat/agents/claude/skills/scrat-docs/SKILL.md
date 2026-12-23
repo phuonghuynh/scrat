@@ -102,39 +102,43 @@ folder.
 - Existing pages: no mass move. A repo gets records at its next review or page edit.
 
 ## Decide the build date of an old design
-- A design is due when all these are true: today is the 14th of the month or later; the design is 1 month old or
-  more (calendar months from its folder date); its "Build on" cell has no date after today (empty, or a date that
-  passed).
-- From the 14th to the month end, the start hook lists the due designs of the repo's board, the counts of the other
-  docs repos and the on-hold candidates. Offer them to the owner in one line. Do not stop the work for them.
+- A design needs a decision when all these are true: today is the 14th of the month or later; the design is 3 months
+  old or more (calendar months from its folder date); its "Build on" cell has no date from today to 3 months from
+  today.
+- From the 14th to the month end, the monthly design review of `/scrat-worklog` (`scrat tasks daily`) shows these
+  designs of every docs repo of the org in one table. The start hook gives only the counts, in the daily ask.
 - For each design, the owner chooses one of these:
-  1. Decide: write the build date (`YYYY-MM-DD`) in "Build on".
-  2. Shift: write the new build date in "Build on".
-  3. Put on hold: follow "Put a design on hold".
-  4. Ignore: change nothing. The design stays in the list until the month end, and again from the next 14th.
-- Write a decision in one edit: the "Build on" cell, and a short note in the Status cell, such as
+  1. Build on: write the build date (`YYYY-MM-DD`) in "Build on". A new date replaces the old one.
+  2. Hold: follow "Put a design on hold".
+  3. Ignore: change nothing. The design stays in the table until the month end, and again from the next 14th.
+- Write a build date in one edit: the "Build on" cell, and a short note in the Status cell, such as
   "Build on set by the owner, 2026-12-15". If the board has no "Build on" column, add it to each row of the
   Designs table first. Pull the docs repo before the edit. Commits and pushes need the owner's approval.
 - The board is the one queue for build dates. Do not add a worklog task for a build date.
 
 ## Put a design on hold
-Boards keep only live work and designs for the next 3 months.
-- A design goes on hold when the owner puts it on hold or defers it. It also goes on hold when it is 3 months old
-  (by its folder date), not built, and not planned for the next 3 months: its "Build on" cell has no date from
-  today to 3 months from today.
-- From the 14th of each month, the start hook lists these on-hold candidates first. At a review, list them too.
-  Ask the owner which ones are planned for the next 3 months.
-- With the owner's approval, for each design:
-  1. Make one GitHub issue in the docs repo. Title: `[yyyy] <title>` (the year it goes on hold). Label: `on-hold`
-     (make it once: `gh label create on-hold --color BFD4F2`).
-  2. Body: on hold since (date); written (date); the board status and open items; the link to the proposal at the
-     last pushed commit (`.../tree/<sha>/proposals/<name>`, or `.../blob/...` for one file); its goal; its open
-     decisions; how to restore it (`git checkout <sha> -- proposals/<name>`, then a board row).
-  3. Delete the proposal and its board row. Point each link to it at the issue: relative links, GitHub links from
-     other docs repos, and plain-text paths in backticks. Run `scrat check-links`.
+Boards keep only live work and designs for the next 3 months. A design goes on hold only when the owner says so: in
+the monthly design review, or on any other day.
+1. Pull the docs repo. The files of the proposal must be on GitHub with no other change, so that git can give them
+   back.
+2. Run `scrat tasks --org ORG daily --hold REPO/PROPOSAL ...` (PROPOSAL is the folder name). It prints a plan. Then run
+   it again with `--apply`. It makes one GitHub issue in the docs repo with the label `on-hold`: the hold date, the
+   board status and open items, the goal, the git ref of the files and the restore command. Then it deletes the
+   proposal and its board row.
+3. Point each line that the command lists at the issue: relative links, GitHub links from other docs repos, and
+   plain-text paths in backticks. Run `scrat check-links`.
+4. Ask the owner for the commit of the docs repo.
+- An org with no GitHub worklog has no `--hold`: do the same steps by hand. The issue body starts with
+  `**On hold since YYYY-MM-DD.**`.
 - The board's "On hold" section has one line with the link `https://github.com/<owner>/<docs-repo>/issues?q=label%3Aon-hold`.
-- Yearly check in December: list the open `on-hold` issues of every docs repo (`gh issue list -R <repo> --label on-hold`).
-  The owner closes the ones to forget. From 14 December, the start hook shows one line for it. Ask the owner first.
+- A hold lasts 3 months. After that, the monthly design review asks the owner about each expired design:
+  - Extend: `daily --extend REPO#N`. The date starts again, 3 months from today.
+  - Remove: `daily --remove REPO#N`. The issue closes and the label leaves. The design has no hold date any more, and
+    git keeps its files.
+  With no answer, the design stays on hold and shows again. Never remove a design without the owner's answer.
+- To start the work again, run the restore command of the issue, add a board row, then use `daily --remove`.
+- Yearly check: in January, the monthly design review gives one line with the count of all on-hold designs. Ask the
+  owner before you list them.
 
 ## Check
 - Docs are read as Markdown files, by agents and by the owner. There is no docs site: never start or build one to verify.

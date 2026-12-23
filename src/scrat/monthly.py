@@ -5,8 +5,8 @@ request, 2026-12-23; proposal 202612230946-worklog-monthly-design-review). Stand
   next 3 months (designs.is_hold_candidate). The owner decides: a build date, on hold, or ignore.
 - On hold, expired: the open issues with the label on-hold, 3 months after the design went on hold. The owner decides:
   extend (3 more months from today) or remove (the label leaves and the issue closes; git keeps the files).
-Nothing changes without the owner's answer: this module only reads, and monthly_actions.py does the picks. The pull writes the open on-hold issues of each
-org to a state file, so the start hook reads files only.
+Nothing changes without the owner's answer: this module only reads, and monthly_actions.py does the picks. The pull
+writes the open on-hold issues of each org to a state file, so the start hook reads files only.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date

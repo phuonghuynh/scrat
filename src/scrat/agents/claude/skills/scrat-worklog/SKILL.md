@@ -1,6 +1,6 @@
 ---
 name: scrat-worklog
-description: Review the due work of every repo of the org (overdue and today tasks, board reviews, docs reviews due, closed issues with new comments of the owner, agent-todo issues, the weekly quality run), check each due and agent-todo issue (close it when it passed, else comment what was found and remove the label agent-todo), do the items that the owner picks, and close each finished item in the worklog. Use when the owner types /scrat-worklog (also as the first prompt of a dispatched session), picks "Run /scrat-worklog now" at the daily ask of the start hook, or asks to check and do the worklog to-dos. Do not use for one task that the owner names, or to add new tasks.
+description: Review the due work of every repo of the org (overdue and today tasks, board reviews, docs reviews due, closed issues with new comments of the owner, agent-todo issues, the weekly quality run, and from the 14th of each month the old designs and the expired on-hold designs), check each due and agent-todo issue (close it when it passed, else comment what was found and remove the label agent-todo), do the items that the owner picks, and close each finished item in the worklog. Use when the owner types /scrat-worklog (also as the first prompt of a dispatched session), picks "Run /scrat-worklog now" at the daily ask of the start hook, or asks to check and do the worklog to-dos. Do not use for one task that the owner names, or to add new tasks.
 argument-hint: "[org]"
 ---
 
@@ -21,6 +21,8 @@ folder. `T` below is the tasks command that the table head names, such as `scrat
   change of the related proposal with no second question: update it (status line, phase state, board row, open
   checks), trim it to its open part, or, when no open work is left, delete it. Follow the scrat-docs steps "Review
   completed work", then `T reviews --apply`. Commits still need approval.
+- Monthly design review: only the owner's pick changes a design. Without a pick, nothing goes on hold and nothing is
+  removed. A pick approves the `--apply` of that item, not the commit of the docs repo.
 - Close only finished work. Partial work gets `T log`, and the task stays open. A new date needs the owner's word.
 - A large item (a build phase, a prod change, a new design) gets a session of its own in its repo: offer it, and do
   not start it here.
@@ -40,8 +42,9 @@ folder. `T` below is the tasks command that the table head names, such as `scrat
    - B: it needs the owner (a decision, a prod change, a step by a person, a check on a later date);
    - C: it is too large for this session.
    A due "Quality weekly" task is an A item (see "The weekly quality run").
-5. Show the owner a short table: number, repo, item, the verdict of the review, A/B/C. Ask once with
-   AskUserQuestion:
+5. When the output has the tables "Designs to decide" or "On hold, expired", do "The monthly design review" now. Then
+   show the owner a short table of the other items: number, repo, item, the verdict of the review, A/B/C. Ask once
+   with AskUserQuestion:
    - "Do all A items" (then ask the question of each B item);
    - "Only the current repo";
    - "Pick by number" (the owner types the numbers);
@@ -90,6 +93,28 @@ folder. `T` below is the tasks command that the table head names, such as `scrat
 - No repeat: when the last comment of the issue is a `[scrat] Checked` comment and nothing changed since it (no new
   commit, pull request or comment), post no new note. Report "no change since DATE". The command refuses a copy of
   the last comment.
+
+## The monthly design review
+From the 14th of each month to the month end, `T daily` prints two more tables: "Designs to decide" (D1, D2, ...: not
+built, 3 months old or more) and "On hold, expired" (H1, H2, ...: 3 months on hold). The designs have no worklog task,
+so they get no note and no A/B/C.
+1. Write the "About" cell of each row again as one short, clear sentence: what the design gives, and to whom. Read the
+   linked proposal, or the issue and its git ref. Read many rows in parallel.
+2. Show the owner the two tables: number, repo, design with its link, About, date, and for an on-hold design the git
+   ref. Keep one line for each row. Add your recommendation when the text gives a reason.
+3. Ask once with AskUserQuestion, for all rows of the two tables. The owner can answer with the numbers, such as "hold
+   all, build D2 on 2027-02-01, remove all, extend H3". Offer these options:
+   - expired rows: "Remove all", "Extend all", "Pick by number";
+   - designs to decide: "Hold all", "Pick by number", "Ignore this month".
+4. Run the plan of each pick, compare it with the answer, then run it with `--apply`:
+   - build on DATE: the "Build on" cell of the board (the skill scrat-docs, "Decide the build date of an old design");
+   - hold: `T daily --hold REPO/PROPOSAL ... --apply`, then the links (scrat-docs, "Put a design on hold");
+   - extend: `T daily --extend REPO#N ... --apply`; the date starts again, 3 months from today;
+   - remove: `T daily --remove REPO#N ... --apply`; the issue closes, the label leaves, and git keeps the files.
+5. Run `scrat check-links` when a docs repo changed. Ask the owner once for the commits of the docs repos.
+6. In January, the output has one line with the count of all on-hold designs: the yearly check. Ask the owner if you
+   must list them. The same picks, extend and remove, work for them.
+7. Put the result in the report table: how many designs got a date, went on hold, were extended, removed or ignored.
 
 ## The weekly quality run
 - The task "Quality weekly: run scrat quality weekly" of the notes repo. Its run closes the task and adds the next

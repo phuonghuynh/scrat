@@ -9,9 +9,10 @@ worklog's Finished view shows the work. `gaps` lists the days with commits in a 
 refuse a review task change that the board does not show yet (`--force` overrides). `todos` lists the issues
 with the label agent-todo and their comments; `todos --done N "what was done"` removes the label. `daily` prints
 the due work of every repo of the org in one numbered table (the skill scrat-worklog) and answers the daily ask of the
-start hook for today; `daily --skip` only answers it. From the 14th of each month, `daily` also
-lists the old designs and the expired on-hold ones; `daily --hold | --extend | --remove ... [--apply]` does the picks. `note REF "what it found"` ends the review of one worklog issue:
-a comment, the label agent-todo removed, and with --close (the review passed) the issue closed.
+start hook for today; `daily --skip` only answers it. From the 14th of each month, `daily` also lists the old designs
+and the expired on-hold ones, and `daily --hold | --extend | --remove ... [--apply]` does the owner's picks. `note REF
+"what it found"` ends the review of one worklog issue: a comment, the label agent-todo removed, and with --close (the
+review passed) the issue closed.
 """
 import argparse
 import os
