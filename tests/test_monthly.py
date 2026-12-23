@@ -33,6 +33,7 @@ DAY = date(2026, 12, 14)
 
 def issue(number=1, body=BODY, comments=(), created="2026-12-20T01:00:00Z"):
     return {"number": number, "title": "[2026] Patient merge", "body": body, "createdAt": created,
+            "url": f"https://github.com/o/app-docs/issues/{number}",
             "comments": [{"author": {"login": who}, "body": text} for who, text in comments]}
 
 
@@ -128,10 +129,11 @@ class ReviewTest(unittest.TestCase):
         self.refresh()
         self.assertEqual(monthly.tables(self.cfg, "test", date(2027, 3, 13)), [])
         text = "\n".join(monthly.tables(self.cfg, "test", date(2027, 3, 14)))
-        self.assertIn("| D1 | app | Old one | Print a lost label again from the order / page. | 2026-09-01 |  |", text)
-        self.assertIn("| H1 | app #1 | Patient merge | Merge two records. | 2026-12-13 | [abc1234](https://github.com/o/"
+        link = (self.base / "w/app/docs/proposals/202609010000-old/proposal.md").as_posix()
+        self.assertIn(f"| D1 | app | [Old one]({link}) | Print a lost label again from the order / page. | 2026-09-01 |  |", text)
+        self.assertIn("| H1 | [app#1](https://github.com/o/app-docs/issues/1) | Patient merge | Merge two records. | 2026-12-13 | [abc1234](https://github.com/o/"
                       "app-docs/tree/abc1234567/proposals/x) |", text)
-        self.assertIn("[scrat] Keep until 2027-06-14", text)
+        self.assertIn("extend to 2027-06-14", text)
         self.assertNotIn("yearly check", text)
         january = "\n".join(monthly.tables(self.cfg, "test", date(2027, 1, 14)))
         self.assertIn("yearly check of all 1 on-hold designs: app-docs 1", january)
