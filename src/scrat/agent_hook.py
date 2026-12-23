@@ -3,8 +3,8 @@
 Hooks: start (SessionStart), precompact, postcompact, guard (PreToolUse: credentials, see secret_guard.py, and SSH to
 the guarded hosts, see ssh_guard.py), record (PostToolUse: the finish check marks, and day grants of credentials, see
 creds_grants.py; in the background for Read, bm_read and bm_search: the read and search events of the recall log,
-see reads.py) and finish (Stop). From the 14th of each month, start also lists the designs whose build date the owner
-must decide (designs.py). Start also gives one line with the notes of the repo that the last freshness check found
+see reads.py) and finish (Stop). From the 14th of each month, the daily ask of start also counts the designs that the
+owner must decide (monthly.py). Start also gives one line with the notes of the repo that the last freshness check found
 (freshness.py), and one line with the decision records of its docs (records.py).
 Four tools run with Bash: `ack --reason "<why>"` (no task change is needed), `verdict "PATH=ok" ...` (the context
 trace: the PostToolUse hook of the command logs the verdicts), `fix "PATH=fixed|accepted|edited|rejected"` (the fix
@@ -27,7 +27,6 @@ from . import agent_files
 from . import calendar_md as cal
 from . import creds_grants
 from . import daily
-from . import designs
 from . import device_sync
 from . import finish
 from . import freshness
@@ -203,15 +202,12 @@ def start(data, today):
     except Exception as error:  # a bad state or board file never stops the start context
         ask = [f"Daily review: the check failed ({type(error).__name__}); {TASKS_CLI} daily still works."]
     text += ("\n\n" + "\n".join(ask)) if ask else ""
-    plans, due_designs = (designs.part(project, shared, today) if source != "compact" and project.org != "skip"
-                          else ("", 0))
-    text += ("\n\n" + plans) if plans else ""
     device, setup, syncing = setup_part(local, shared)
     text += device
     print(text)
     log_event(data, project, "start", source=source, notes=hubs,
               versions={p: reads.version(repo_map.KNOWLEDGE / p) for p in hubs}, open_tasks=open_count,
-              due_designs=due_designs, daily_ask=bool(ask), setup=setup, sync=syncing, chars=len(text),
+              daily_ask=bool(ask), setup=setup, sync=syncing, chars=len(text),
               ms=round((time.perf_counter() - began) * 1000))
 
 

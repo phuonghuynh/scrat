@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 
-from . import calendar_md as cal, daily, repo_map, reviews, todos
+from . import calendar_md as cal, daily, designs, monthly, repo_map, reviews, todos
 from . import worklog as wl
 
 CLI = "scrat tasks"
@@ -402,6 +402,13 @@ def review_note(args, settings, today):
     return 0
 
 
+def refresh_holds(cfg, settings, org, today):
+    """From the 14th: save the on-hold designs of an org for the monthly review. Returns the notes of failed repos."""
+    if today.day < designs.FROM_DAY:
+        return []
+    return monthly.refresh(cfg, org, settings.owner, todos.trusted(cfg, settings), wl.run_gh)
+
+
 def daily_review(args, settings, org, folder, today):
     """The daily review of an org (proposal 202612191124-review-todo): pull, read the agent to-dos and the boards,
     print one table, and write the answer `run` for today. --skip writes `skip` only. Returns the exit code."""
@@ -420,6 +427,7 @@ def daily_review(args, settings, org, folder, today):
             refresh_closed(cfg, settings, today, worklog)
         except Exception as error:
             notes.append(f"agent to-dos: {type(error).__name__}: {error}; the list uses the last state files.")
+        notes += refresh_holds(cfg, settings, org, today)
     items, problems = daily.org_items(cfg, org, folder, today)
     calendars = calendars_of(cfg)
     rows, read = reviews.all_rows(cfg)
@@ -527,6 +535,10 @@ def main(argv=None):
             except Exception as error:
                 if not args.quiet:
                     print(f"Closed comments: {type(error).__name__}: {error}")
+            for org in settings.orgs:   # the on-hold designs for the monthly review
+                for note in refresh_holds(cfg, settings, org, today):
+                    if not args.quiet:
+                        print(note)
         raise SystemExit(code)
     if args.command == "todos":
         if not settings:
