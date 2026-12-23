@@ -13,6 +13,7 @@
 - The start hook part reads files only: the worklog read copy, the agent-todo state file and the docs boards.
 - The review step of the skill (owner request, 2026-12-21; proposal 202612212039-worklog-review-step) checks each
   task, board review and agent to-do row, and ends it with `T note REF "what it found" [--close]`.
+- From the 14th of each month, the ask and the table also hold the monthly design review (monthly.py).
 """
 from dataclasses import dataclass
 from datetime import date
@@ -22,6 +23,7 @@ from pathlib import Path
 import time
 
 from . import calendar_md as cal
+from . import monthly
 from . import repo_map
 from . import reviews
 from . import todos
@@ -196,13 +198,14 @@ def start_lines(project, cfg, today, source, cli):
         return []
     items, _ = org_items(cfg, org, project.calendar, today)
     n = counts(items)
-    if not n["overdue"] + n["today"] + n["docs"] + n["comments"] + n["todos"]:
+    plans = monthly.phrase(cfg, org, today)
+    if not n["overdue"] + n["today"] + n["docs"] + n["comments"] + n["todos"] and not plans:
         return []
     repos = len({i.repo for i in items if i.when != "no date"})
     prompt = dispatch_prompt(org)
     return [f"Daily review of the org {org} (asked once a day on this device; no answer yet today): {phrase(n)}, in "
-            f"{repos} repos. In your first reply, ask the owner once with AskUserQuestion, then go on with the "
-            f"request. When the owner's first prompt is /scrat-worklog, do not ask: run it. The options, in this order:",
+            f"{repos} repos{'; monthly design review: ' + plans if plans else ''}. In your first reply, ask the "
+            "owner once with AskUserQuestion, then go on with the request. When the owner's first prompt is /scrat-worklog, do not ask: run it. The options, in this order:",
             f'- "{DISPATCH} (Recommended)": start a new session with the prompt {prompt}, then go on with the '
             "request here. Use a tool that starts or suggests a session (such as suggestSession, title "
             f'"Worklog review: {org}"). With no such tool, give the owner this line for a new terminal in this '
@@ -237,9 +240,10 @@ def table(cfg, org, today, items, sync, problems, notes, cli):
                           for n in [sum(f.kind == k for f in sync)] if n)
         lines.append(f"The boards and the review tasks differ ({parts}). The board wins: run T reviews --apply "
                      "first, then T daily again.")
+    plans = monthly.tables(cfg, org, today)
     if not items:
-        lines.append("Nothing is due. The work of today is done.")
-        return "\n".join(lines)
+        lines.append("No task is due." if plans else "Nothing is due. The work of today is done.")
+        return "\n".join(lines + plans)
     lines += ["", "| # | When | Kind | Repo | Item | Close with |", "| --- | --- | --- | --- | --- | --- |"]
     for n, item in enumerate(items, 1):
         ref = f" `{item.ref}`" if item.ref and not item.ref.startswith("#") else ""
@@ -264,4 +268,4 @@ def table(cfg, org, today, items, sync, problems, notes, cli):
               "Checkouts: " + "; ".join(places) + ".",
               f"Details: a task with {issue}; an agent to-do or a closed issue with comments with T todos --repo "
               "REPO; a docs review with T reviews."]
-    return "\n".join(lines)
+    return "\n".join(lines + plans)
