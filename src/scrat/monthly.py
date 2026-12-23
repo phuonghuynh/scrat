@@ -5,7 +5,7 @@ request, 2026-12-23; proposal 202612230946-worklog-monthly-design-review). Stand
   next 3 months (designs.is_hold_candidate). The owner decides: a build date, on hold, or ignore.
 - On hold, expired: the open issues with the label on-hold, 3 months after the design went on hold. The owner decides:
   extend (3 more months from today) or remove (the label leaves and the issue closes; git keeps the files).
-Nothing changes without the owner's answer: this module only reads. The pull writes the open on-hold issues of each
+Nothing changes without the owner's answer: this module only reads, and monthly_actions.py does the picks. The pull writes the open on-hold issues of each
 org to a state file, so the start hook reads files only.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +13,7 @@ from datetime import date
 import json
 from pathlib import Path
 import re
+from urllib.parse import quote
 
 from . import designs
 from . import todos
@@ -103,7 +104,7 @@ def parse_hold(issue, repo, org, people):
     ref = f"[{link.group(1)[:7]}]({link.group(0)})" if link else restore.group(1)[:7] if restore else ""
     return {"org": org, "repo": repo, "number": issue["number"], "title": YEAR.sub("", issue.get("title") or ""),
             "about": about(body), "since": since.isoformat(), "until": until.isoformat(),
-            "ref": ref}
+            "ref": ref, "url": issue.get("url") or ""}
 
 
 def refresh(cfg, org, owner, people, gh):
@@ -115,7 +116,7 @@ def refresh(cfg, org, owner, people, gh):
 
     def read(name):
         out = gh(["issue", "list", "-R", f"{owner}/{name}", "--label", LABEL, "--state", "open", "--limit", "300",
-                  "--json", "number,title,body,createdAt,comments"])
+                  "--json", "number,title,body,createdAt,comments,url"])
         return [hold for hold in (parse_hold(i, name, org, people) for i in json.loads(out or "[]")) if hold]
 
     fresh, notes, failed = [], [], set()
@@ -168,6 +169,17 @@ def proposal_about(board, design):
         return ""
 
 
+def link_to(board, design):
+    """The title as a link to the file of the proposal on this device."""
+    path = (board.parent / design.link.split("#")[0]).resolve()
+    return f"[{clip(design.title)}]({quote(path.as_posix(), safe='/:')})"
+
+
+def issue_link(item):
+    text = f"{item['repo'].removesuffix('-docs')}#{item['number']}"
+    return f"[{text}]({item['url']})" if item.get("url") else text
+
+
 def tables(cfg, org, today):
     """The Markdown lines of the monthly review for `scrat tasks daily`; [] before the 14th or with nothing to say."""
     if today.day < designs.FROM_DAY:
@@ -176,18 +188,19 @@ def tables(cfg, org, today):
     if decide:
         lines += ["", "## Designs to decide (3 months old or more)", "",
                   "| # | Repo | Design | About | Written | Build on |", "| --- | --- | --- | --- | --- | --- |"]
-        lines += [f"| D{n} | {name.removesuffix('-docs')} | {clip(d.title)} | {proposal_about(board, d)} | "
+        lines += [f"| D{n} | {name.removesuffix('-docs')} | {link_to(board, d)} | {proposal_about(board, d)} | "
                   f"{d.written.isoformat()} | {d.build_on.isoformat() if d.build_on else ''} |"
                   for n, (name, board, d) in enumerate(decide, 1)]
-        lines += ["", "Choices: build on DATE, on hold, or ignore."]
+        lines += ["", "Choices: build on DATE (the Build on cell of the board), hold (T daily --hold REPO/PROPOSAL ..., the "
+                  "folder name of the proposal), or ignore."]
     if ended:
         lines += ["", "## On hold, expired: extend or remove", "",
                   "| # | Repo | Design | About | On hold since | Git ref |", "| --- | --- | --- | --- | --- | --- |"]
-        lines += [f"| H{n} | {i['repo'].removesuffix('-docs')} #{i['number']} | {clip(i['title'])} | {i['about']} | "
+        lines += [f"| H{n} | {issue_link(i)} | {clip(i['title'])} | {i['about']} | "
                   f"{i['since']} | {i['ref']} |" for n, i in enumerate(ended, 1)]
         until = designs.add_months(today, designs.HOLD_MONTHS).isoformat()
-        lines += ["", f"Choices: extend (the comment `[scrat] Keep until {until}` on the issue), or remove (the label "
-                  f"{LABEL} leaves and the issue closes as not planned; git keeps the files)."]
+        lines += ["", f"Choices: extend to {until} (T daily --extend REPO#N ...), or remove (T daily --remove "
+                  "REPO#N ...: the issue closes and the label leaves; git keeps the files)."]
     if today.month == YEARLY_MONTH and holds(org):
         counts = {}
         for item in holds(org):
@@ -197,5 +210,5 @@ def tables(cfg, org, today):
                   + f". List them with gh issue list -R OWNER/REPO --label {LABEL} after the owner agrees."]
     if decide or ended:
         lines += ["", "Read each proposal, write its About as one short, clear sentence, show the owner the tables, and ask once for all "
-                  "rows. Change nothing without the owner's answer."]
+                  "rows. Change nothing without the owner's answer. Each T daily option prints a plan; --apply does it."]
     return lines

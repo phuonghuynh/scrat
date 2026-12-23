@@ -9,7 +9,8 @@ worklog's Finished view shows the work. `gaps` lists the days with commits in a 
 refuse a review task change that the board does not show yet (`--force` overrides). `todos` lists the issues
 with the label agent-todo and their comments; `todos --done N "what was done"` removes the label. `daily` prints
 the due work of every repo of the org in one numbered table (the skill scrat-worklog) and answers the daily ask of the
-start hook for today; `daily --skip` only answers it. `note REF "what it found"` ends the review of one worklog issue:
+start hook for today; `daily --skip` only answers it. From the 14th of each month, `daily` also
+lists the old designs and the expired on-hold ones; `daily --hold | --extend | --remove ... [--apply]` does the picks. `note REF "what it found"` ends the review of one worklog issue:
 a comment, the label agent-todo removed, and with --close (the review passed) the issue closed.
 """
 import argparse
@@ -21,7 +22,7 @@ import subprocess
 import sys
 import time
 
-from . import calendar_md as cal, daily, designs, monthly, repo_map, reviews, todos
+from . import calendar_md as cal, daily, designs, monthly, monthly_actions, repo_map, reviews, todos
 from . import worklog as wl
 
 CLI = "scrat tasks"
@@ -409,6 +410,24 @@ def refresh_holds(cfg, settings, org, today):
     return monthly.refresh(cfg, org, settings.owner, todos.trusted(cfg, settings), wl.run_gh)
 
 
+def monthly_pick(args, settings, org, today):
+    """The owner's picks of the monthly design review: --hold, --extend or --remove. A plan without --apply."""
+    kind = next((k for k in monthly_actions.ACTIONS if getattr(args, k)), None)
+    if kind is None:
+        if args.apply:
+            raise SystemExit("--apply needs --hold, --extend or --remove")
+        return None
+    if not settings or org not in settings.orgs:
+        raise SystemExit(f"The org {org} has no GitHub worklog: --{kind} needs one")
+    cfg = repo_map.merge(*repo_map.load_maps())
+    try:
+        for line in monthly_actions.run(kind, cfg, org, settings.owner, getattr(args, kind), today, args.apply, wl.run_gh):
+            print(line, flush=True)
+    except wl.GhError as error:
+        raise SystemExit(f"{kind}: {error}")
+    return 0
+
+
 def daily_review(args, settings, org, folder, today):
     """The daily review of an org (proposal 202612191124-review-todo): pull, read the agent to-dos and the boards,
     print one table, and write the answer `run` for today. --skip writes `skip` only. Returns the exit code."""
@@ -486,7 +505,14 @@ def parse_args(argv=None):
     review = sub.add_parser("reviews", help="Board review tasks against the docs boards (the board wins)")
     review.add_argument("--apply", action="store_true", help="add, move and close review tasks to match the boards")
     day_cmd = sub.add_parser("daily", help="the daily review: the due work of every repo of the org, one table")
-    day_cmd.add_argument("--skip", action="store_true", help="answer the daily ask with skip for today, and stop")
+    picks = day_cmd.add_mutually_exclusive_group()
+    picks.add_argument("--skip", action="store_true", help="answer the daily ask with skip for today, and stop")
+    picks.add_argument("--hold", nargs="+", metavar="REPO/PROPOSAL", help="monthly review: put designs on hold (an issue "
+                       "with the label on-hold; the files and the board row leave the docs checkout)")
+    picks.add_argument("--extend", nargs="+", metavar="REPO#N", help="monthly review: 3 more months on hold, from today")
+    picks.add_argument("--remove", nargs="+", metavar="REPO#N", help="monthly review: not on hold any more (the issue "
+                       "closes as not planned; git keeps the files)")
+    day_cmd.add_argument("--apply", action="store_true", help="do the --hold, --extend or --remove; without it, a plan")
     sub.add_parser("check", help="report bad lines, missing and duplicate IDs")
     show_cmd = sub.add_parser("list", help="open tasks")
     show_cmd.add_argument("--repo", help="repo short name; default: the repo of this folder")
@@ -562,7 +588,8 @@ def main(argv=None):
         return
     folder, org, project = calendar_folder(args)
     if args.command == "daily":
-        raise SystemExit(daily_review(args, settings, org, folder, today))
+        picked = monthly_pick(args, settings, org, today)
+        raise SystemExit(daily_review(args, settings, org, folder, today) if picked is None else picked)
     github = bool(settings and org in settings.orgs)
     try:
         if args.command == "migrate":
