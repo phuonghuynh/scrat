@@ -127,7 +127,7 @@ class HookSetupTest(TempHome):
             self.assertTrue(hook_setup.ours({"command": command}), command)
         self.assertFalse(hook_setup.ours({"command": "other-tool hook start"}))
         plan = hook_setup.planned({}, self.notes, lambda n: "C:\\x\\Scripts\\scrat.EXE")
-        self.assertEqual(len(hook_setup.signature(plan)), 7)
+        self.assertEqual(len(hook_setup.signature(plan)), 8)
 
     def test_drift(self):
         local = self.notes / "scrat.local.toml"

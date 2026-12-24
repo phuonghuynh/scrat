@@ -131,6 +131,7 @@ def weekly(home, dry_run=False):
     from . import recall_eval
     from . import recall_report
     from . import repo_map
+    from . import rules
     from . import trace_admin
     from . import trace_export
     cfg, local = repo_map.load_maps()
@@ -143,6 +144,7 @@ def weekly(home, dry_run=False):
         ("judge", lambda: qw.judge_step(judge_module.run_sample(cfg, os.environ, dry_run=dry_run))),
         ("clean", lambda: qw.clean_step(trace_admin.clean(False), prune(home, False))),
         ("notes", lambda: notes_build.weekly_step(cfg, home, dry_run)),
+        ("rules", lambda: rules.weekly_step(date.today())),
         ("worklog", lambda: worklog_step(home, cfg, local, date.today(), dry_run)),
     ]
     text, failed = qw.run(steps, dry_run, local)

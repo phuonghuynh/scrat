@@ -53,8 +53,10 @@ def parser():
     sync.add_argument("--apply-only", action="store_true", help="no pull: set up only, print JSON")
 
     commands.add_parser("tasks", help="the task calendar and the GitHub worklog: log, add, done, move, list, pull, daily, reviews, todos (scrat tasks --help)")
-    commands.add_parser("hook", help="the Claude Code hooks (start, precompact, postcompact, guard, record, finish), "
+    commands.add_parser("hook", help="the Claude Code hooks (start, precompact, postcompact, guard, record, failure, finish), "
                         "and the tools ack, verdict, fix, clean (scrat hook --help)")
+    commands.add_parser("rules", help="the failure rules: review the shell commands that fail again and again, and "
+                        "accept or reject a rule (scrat rules --help)")
     commands.add_parser("creds", help="credentials for agents: run, ssh, list, check, grants, add, key-* (scrat creds --help)")
 
     fresh = commands.add_parser("freshness", help="check the notes against the code and docs (read only)")
@@ -135,7 +137,7 @@ def parser():
     return top
 
 
-PASS = ("creds", "tasks", "hook")      # commands with their own options: argparse here would read them
+PASS = ("creds", "tasks", "hook", "rules")      # commands with their own options: argparse here would read them
 
 
 def split_creds(argv):
@@ -167,6 +169,9 @@ def main(argv=None):
         if split[1] == "hook":
             from . import agent_hook
             return agent_hook.main(split[2])
+        if split[1] == "rules":
+            from . import rules
+            return rules.main(split[2])
         from . import creds
         creds.main(["scrat creds", *split[2]])
         return 0

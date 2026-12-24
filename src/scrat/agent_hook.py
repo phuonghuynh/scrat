@@ -3,7 +3,8 @@
 Hooks: start (SessionStart), precompact, postcompact, guard (PreToolUse: credentials, see secret_guard.py, and SSH to
 the guarded hosts, see ssh_guard.py), record (PostToolUse: the finish check marks, and day grants of credentials, see
 creds_grants.py; in the background for Read, bm_read and bm_search: the read and search events of the recall log,
-see reads.py) and finish (Stop). From the 14th of each month, the daily ask of start also counts the designs that the
+see reads.py; and the fix of a failed command), failure (PostToolUseFailure: the failed shell commands, see failures.py;
+the guard refuses what an approved rule denies) and finish (Stop). From the 14th of each month, the daily ask of start also counts the designs that the
 owner must decide (monthly.py). Start also gives one line with the notes of the repo that the last freshness check found
 (freshness.py), and one line with the decision records of its docs (records.py).
 Four tools run with Bash: `ack --reason "<why>"` (no task change is needed), `verdict "PATH=ok" ...` (the context
@@ -28,6 +29,7 @@ from . import calendar_md as cal
 from . import creds_grants
 from . import daily
 from . import device_sync
+from . import failures
 from . import finish
 from . import freshness
 from . import hook_setup
@@ -45,7 +47,7 @@ MEMORY_LIMIT = 2000      # characters of memory context
 TASK_LIMIT = 1000        # characters of task context
 PRECOMPACT_LIMIT = 1500
 TASKS_CLI = finish.TASKS_CLI
-HOOKS = ("start", "precompact", "postcompact", "guard", "record", "finish")
+HOOKS = ("start", "precompact", "postcompact", "guard", "record", "failure", "finish")
 TOOLS = ("ack", "verdict", "fix", "clean")
 
 
@@ -239,8 +241,13 @@ def postcompact(data, today):
 
 
 def guard(data, today):
-    cfg = repo_map.load_maps()[0]
+    cfg, local = repo_map.load_maps()
     out = secret_guard.decide(data, cfg)
+    if out is None:
+        try:                    # the failure rules; a bad rules file never stops the guards
+            out = failures.guard(data, local)
+        except Exception as error:
+            print(f"scrat hook guard (rules): {type(error).__name__}: {error}", file=sys.stderr)
     decision = (out or {}).get("hookSpecificOutput", {}).get("permissionDecision")
     if decision != "deny":
         notice = (out or {}).get("systemMessage")      # a day grant of a credential: a notice, no decision
@@ -263,7 +270,12 @@ def record(data, today):
         creds_grants.confirm(data)
     except Exception as error:
         print(f"scrat hook record (day grant): {type(error).__name__}: {error}", file=sys.stderr)
-    cfg = repo_map.load_maps()[0]
+    cfg, local = repo_map.load_maps()
+    hint = None
+    try:                        # the fix of a failed command (failures.py)
+        hint = failures.success(data, cfg, local)
+    except Exception as error:
+        print(f"scrat hook record (failure rules): {type(error).__name__}: {error}", file=sys.stderr)
     if data.get("tool_name") == "Bash":
         try:                    # the verdicts of `scrat hook verdict`
             key, events = reads.record_verdicts(data, cfg)
@@ -277,7 +289,13 @@ def record(data, today):
                 log_event(data, SimpleNamespace(key=key) if key else None, event, quality=True, **fields)
         except Exception as error:
             print(f"scrat hook record (fix): {type(error).__name__}: {error}", file=sys.stderr)
-    out = finish.record(data, cfg)
+    out = finish.record(data, cfg) or hint
+    if out:
+        print(json.dumps(out))
+
+
+def failure(data, today):
+    out = failures.failure(data, *repo_map.load_maps())
     if out:
         print(json.dumps(out))
 
@@ -344,7 +362,7 @@ def main(argv):
         data = json.loads(raw) if raw.strip() else {}
         today = date.fromisoformat(os.environ["SCRAT_TODAY"]) if os.environ.get("SCRAT_TODAY") else date.today()
         {"start": start, "precompact": precompact, "postcompact": postcompact, "guard": guard,
-         "record": record, "finish": stop}[command](data, today)
+         "record": record, "failure": failure, "finish": stop}[command](data, today)
     except Exception as error:  # a hook must never break the session
         print(f"scrat hook {command}: {type(error).__name__}: {error}", file=sys.stderr)
     return 0
