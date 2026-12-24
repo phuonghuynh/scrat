@@ -225,6 +225,7 @@ of step 5. Do each part only when the user asks for it.
    http://localhost:3100.
 4. Each week: `scrat creds run NAMES -- scrat quality weekly`, with the names of the judge and Langfuse credentials.
    With a worklog, the run adds its "Quality weekly" task, and `/scrat-worklog` runs it on its date.
+   Its step `rules` lists the shell errors that come back: the user accepts or rejects each one (`scrat rules --help`).
 
 Check: `scrat eval --dry-run` shows recall@5, and `scrat trace ps` lists the Langfuse containers.
 

@@ -21,6 +21,7 @@ HOOK_EVENTS = {                                      # event: [(sub-command, mat
     "PreToolUse": [("guard", "Bash|PowerShell|Read|Grep|Edit|Write|MultiEdit|NotebookEdit", False)],  # credentials guard
     "PostToolUse": [("record", "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell", False),  # finish check, day grants
                     ("record", "Read|mcp__basic-memory__bm_read|mcp__basic-memory__bm_search", True)],  # context trace
+    "PostToolUseFailure": [("failure", "Bash|PowerShell", False)],                    # the failure rules
     "Stop": [("finish", None, False)],
 }
 OLD_MARK = "hooks/agent_hook.py"
