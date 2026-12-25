@@ -16,6 +16,7 @@ import re
 from urllib.parse import quote
 
 from . import designs
+from . import repo_map
 from . import todos
 
 NAME = "on-hold.json"
@@ -115,8 +116,8 @@ def refresh(cfg, org, owner, people, gh):
         return []
 
     def read(name):
-        out = gh(["issue", "list", "-R", f"{owner}/{name}", "--label", LABEL, "--state", "open", "--limit", "300",
-                  "--json", "number,title,body,createdAt,comments,url"])
+        out = gh(["issue", "list", "-R", repo_map.docs_repo(cfg, name, owner), "--label", LABEL, "--state", "open",
+                  "--limit", "300", "--json", "number,title,body,createdAt,comments,url"])
         return [hold for hold in (parse_hold(i, name, org, people) for i in json.loads(out or "[]")) if hold]
 
     fresh, notes, failed = [], [], set()

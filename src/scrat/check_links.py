@@ -22,7 +22,7 @@ import sys
 import urllib.parse
 
 LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|href=\"([^\"]+)\"")
-GH = re.compile(r"github\.com/[\w-]+/([\w-]+)/(?:blob|tree)/[\w.-]+/([^)#\s\"]+)")
+GH = re.compile(r"github\.com/([\w-]+)/([\w-]+)/(?:blob|tree)/[\w.-]+/([^)#\s\"]+)")
 SKIP = {".git", "node_modules", ".ignoreme", ".venv", "__pycache__"}
 CODE = re.compile(r"`[^`]*`")
 EXTERNAL = re.compile(r"^(https?:|mailto:|tel:|#|data:|javascript:)")
@@ -34,14 +34,17 @@ _repos = None
 
 
 def docs_repos():
-    """GitHub repo name -> its local checkout, from the [docs] table of the config."""
+    """GitHub repo -> its local checkout, from the [docs] table of the config. The key is owner/name in lower case
+    for a row that names its repo, else the name."""
     from . import repo_map
     try:
         merged, _ = repo_map.load_maps()
     except (OSError, ValueError):
         return {}
     work = Path(merged.get("work_root", Path.home())).expanduser()
-    return {name: str(work / rel) for name, rel in merged.get("docs", {}).items()}
+    named = merged.get("docs_repos", {})
+    return {named[name].lower() if name in named else name: str(work / rel)
+            for name, rel in merged.get("docs", {}).items()}
 
 
 def repos():
@@ -74,9 +77,10 @@ def bad_links(path):
                 elif not exists(os.path.normpath(os.path.join(folder, t))):
                     bad.append((no, t, "relative", None))
             for m in GH.finditer(line):
-                repo, p = m.group(1), m.group(2)
-                if repo in known and not exists(os.path.join(known[repo], p)):
-                    bad.append((no, f"{repo}/{p}", "github", repo))
+                owner, repo, p = m.groups()
+                key = next((k for k in (f"{owner}/{repo}".lower(), repo) if k in known), None)
+                if key and not exists(os.path.join(known[key], p)):
+                    bad.append((no, f"{repo}/{p}", "github", key))
     return bad
 
 
