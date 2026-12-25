@@ -166,7 +166,7 @@ def fix_state(steps, bad):
     last_decision = next((s for s in reversed(after) if s != "fixed"), None)
     if after[-1] == "fixed":
         return "waiting"
-    return "done" if last_decision in ("accepted", "edited") else "rejected"
+    return "done" if last_decision in ("accepted", "edited", "trimmed", "kept", "retired") else "rejected"
 
 
 def run(cfg, since=None, today=None):

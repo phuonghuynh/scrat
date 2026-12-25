@@ -83,6 +83,8 @@ def start_line(cfg, project, command="scrat docs get"):
     home = find(cfg, project)
     if home is None:
         return ""
+    if not home.present and home.source == "org":                   # no network here: the repo may not exist yet
+        return f"No docs of {project.name} on this device. When {home.repo} exists, get them: {command}"
     if not home.present:
         return f"The docs of {project.name} are not on this device. Get them: {command}"
     inside = Path(os.path.realpath(home.path)).is_relative_to(Path(os.path.realpath(project.top)))

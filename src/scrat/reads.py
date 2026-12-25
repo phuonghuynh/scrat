@@ -41,8 +41,8 @@ NEEDS_REASON = ("stale", "wrong")
 REASON_MAX = 200
 VERDICT_CMD = re.compile(finish.command(r"agent_hook\.py", "hook") + r"\s+verdict\b([^\n]*)")
 FIX_CMD = re.compile(finish.command(r"agent_hook\.py", "hook") + r"\s+fix\b([^\n]*)")
-FIX_STEPS = ("fixed", "accepted", "edited", "rejected")      # fixed: the agent; the others: the owner's decision
-FIX_USAGE = 'scrat hook fix "PATH=fixed" | "PATH=accepted" | "PATH=edited" | "PATH=rejected"'
+FIX_STEPS = ("fixed", "accepted", "edited", "rejected", "trimmed", "kept")    # fixed: the agent; the others: the owner
+FIX_USAGE = 'scrat hook fix "PATH=fixed" | "PATH=accepted" | "PATH=edited" | "PATH=rejected" | "PATH=trimmed" | "PATH=kept"'
 SHELL_STOP = {"&&", "||", ";", "|", "&", ";;"}
 VERDICT_USAGE = ('scrat hook verdict [--by owner] "PATH=ok" "PATH=stale:<reason>" '
                  '"PATH=wrong:<reason>" "PATH=unused" "missing:<topic>"')
@@ -293,6 +293,15 @@ def current_version(repo, path, cfg):
     return version(root / path) if root else None
 
 
+def kept_evidence(repo, path, cfg):
+    """The hash of the evidence that the owner kept the note against (notes_retire): new evidence opens it again."""
+    if repo != MEMORY:
+        return {}
+    from . import notes_retire
+    found = next((c for c in notes_retire.plan(cfg, repo_map.ROOT)[0] if c.path == path), None)
+    return {"evidence": found.fingerprint()} if found else {}
+
+
 def record_fixes(data, cfg):
     """PostToolUse of Bash: the fix events of a `scrat hook fix` command. (project key, events)."""
     session = data.get("session_id")
@@ -314,7 +323,8 @@ def record_fixes(data, cfg):
             key, repo, path, _ = found
             events.append(("fix", {"repo": repo, "path": path, "step": step, "before": seen.get(key),
                                    "after": current_version(repo, path, cfg), "way": "a",
-                                   "by": "agent" if step == "fixed" else "owner"}))
+                                   "by": "agent" if step == "fixed" else "owner",
+                                   **(kept_evidence(repo, path, cfg) if step == "kept" else {})}))
         finish.save(session, state)
     return project, events
 

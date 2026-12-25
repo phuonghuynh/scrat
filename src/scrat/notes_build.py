@@ -123,6 +123,8 @@ def plan(cfg, home, found_boards, org=None):
             text = with_block(old, new_block)
             out.append(Change(note, "same" if text == old else "update", text, len(board.rows)))
             continue
+        if (Path(home) / "archive" / "repos" / board.key / "index.md").is_file():
+            continue                    # the owner retired this index note (notes_archive.py)
         docs = start_docs(board)
         files = register.plan(home, repo=board.top, docs=docs)
         path, data = next((p, d) for p, d in files.items() if Path(p).name == "index.md")

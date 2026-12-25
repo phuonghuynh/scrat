@@ -57,6 +57,8 @@ def parser():
                         "and the tools ack, verdict, fix, clean (scrat hook --help)")
     commands.add_parser("rules", help="the failure rules: review the shell commands that fail again and again, and "
                         "accept or reject a rule (scrat rules --help)")
+    commands.add_parser("org", help="your orgs: list the GitHub owners on this device, add or skip one, and scan its repos "
+                        "for missing docs, rules and a map (scrat org --help)")
     commands.add_parser("creds", help="credentials for agents: run, ssh, list, check, grants, add, key-* (scrat creds --help)")
 
     fresh = commands.add_parser("freshness", help="check the notes against the code and docs (read only)")
@@ -66,13 +68,18 @@ def parser():
     notes = commands.add_parser("notes", help="what the notes do not know yet: scan the docs boards and the "
                                 "built-in Claude Code memory (read only); build the index notes and their "
                                 "Proposals blocks (a preview without --apply)")
-    notes.add_argument("action", choices=["scan", "build", "files", "log", "check", "point", "retire-plan"],
+    notes.add_argument("action", choices=["scan", "build", "files", "log", "check", "point", "retire-plan", "retire",
+                                          "restore"],
                        help="scan: one table for "
                        "each org, the pattern hits (no values) and the next steps; build: the missing index notes and "
                        "the Proposals block of each index note; files REPO: the memory files of one repo to import; "
                        "log SOURCE...: one import log row each; check: the pre-commit secret check of the staged "
                        "files; point: the autoMemoryDirectory of each imported folder (a preview without --apply); "
-                       "retire-plan: the notes that are likely outdated, with the reason of each (read only)")
+                       "retire-plan: the notes that are likely outdated, with the reason of each (read only); "
+                       "retire PATH: move a note to archive/, out of the search; restore PATH: move it back (a preview "
+                       "without --apply)")
+    notes.add_argument("--reason", help="retire: why, in one line")
+    notes.add_argument("--new-hub", metavar="PATH", help="retire: the note that replaces a design hub note")
     notes.add_argument("items", nargs="*", help="files: the repo (short name, key or folder); log: the source IDs")
     notes.add_argument("--org", help="scan, build: only the repos of this org")
     notes.add_argument("--apply", action="store_true", help="build, point: write; without it, a preview only")
@@ -89,6 +96,13 @@ def parser():
     docs.add_argument("action", choices=["get"])
     docs.add_argument("repo", nargs="?", help="a [docs] key, OWNER/NAME or a repo name (default: the current repo)")
     docs.add_argument("--pull", action="store_true", help="update a docs checkout that is on this device (fast-forward only)")
+
+    commands.add_parser("claims", help="the sessions that edit a checkout on this device now (read only)")
+    shared = commands.add_parser("contracts", help="compare the contract files of [contracts] with the copies in the "
+                                 "consumer repos (read only); exit code 1 on an old copy")
+    shared.add_argument("name", nargs="?", help="only this contract")
+    shared.add_argument("--at", nargs="+", type=Path, default=[], metavar="FOLDER", help="worktrees to use in place of "
+                        "the checkouts with the same remote")
 
     evaluated = commands.add_parser("eval", help="the search tests: eval/recall-cases.toml of the notes repo against "
                                     "bm_search in the memory container; Langfuse too with the [trace] credential")
@@ -143,7 +157,7 @@ def parser():
     return top
 
 
-PASS = ("creds", "tasks", "hook", "rules")      # commands with their own options: argparse here would read them
+PASS = ("creds", "tasks", "hook", "rules", "org")      # commands with their own options: argparse here would read them
 
 
 def split_creds(argv):
@@ -184,6 +198,9 @@ def main(argv=None):
         if split[1] == "hook":
             from . import agent_hook
             return agent_hook.main(split[2])
+        if split[1] == "org":
+            from . import org
+            return org.main(split[2])
         if split[1] == "rules":
             from . import rules
             return rules.main(split[2])
@@ -264,6 +281,16 @@ def main(argv=None):
         from . import publish
         print("\n".join(publish.run(home, args.dry_run)))
         return 0
+    if args.command == "claims":
+        from . import claims
+        claims.clean(cfg)
+        print(claims.report(cfg))
+        return 0
+    if args.command == "contracts":
+        from . import contracts
+        text, code = contracts.run(cfg, args.name, args.at)
+        print(text)
+        return code
     if args.command == "docs":
         from . import docs_home
         print("\n".join(docs_home.get(cfg, args.repo, args.pull)))
@@ -276,6 +303,14 @@ def main(argv=None):
         if args.action == "retire-plan":
             from . import notes_retire
             print(notes_retire.report(cfg, home))
+            return 0
+        if args.action in ("retire", "restore"):
+            from . import notes_archive
+            if len(args.items) != 1:
+                raise SystemExit(f"Give one note: scrat notes {args.action} PATH")
+            print("\n".join(notes_archive.retire(cfg, home, args.items[0], args.reason, args.apply, args.new_hub)
+                            if args.action == "retire" else
+                            notes_archive.restore(cfg, home, args.items[0], args.apply)))
             return 0
         if args.action == "point":
             from . import agent_files, notes_pointer

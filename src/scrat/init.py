@@ -82,7 +82,8 @@ def confirm(question, answer, ask=input, interactive=None):
 
 def next_line(folder):
     home = "" if folder == repo_map.default_home().resolve() else f' --home "{folder.as_posix()}"'
-    return f"Next: scrat{home} install (a preview), then scrat{home} memory up --client claude"
+    return (f"Next: scrat{home} org list (your orgs), scrat{home} install (a preview), then scrat{home} memory up "
+            "--client claude")
 
 
 def init(folder=None, answer=None, run=subprocess.run, which=shutil.which, ask=input, interactive=None):

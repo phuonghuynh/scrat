@@ -12,8 +12,9 @@ The steps run in order; a failed step does not stop the next ones.
 6. clean: the plans of `scrat trace clean` and `scrat trace prune`. Nothing is deleted: the owner applies a plan
    with --apply.
 7. notes: `scrat notes build --apply`: the missing index notes and the Proposals blocks (notes build D12).
-8. rules: the candidates of the failure rules and the old rules (rules.py).
-9. worklog: closes the open "Quality weekly" task of today or before, adds the next one in 7 days, and adds the
+8. retire: the counts of `scrat notes retire-plan` (notes retire D7).
+9. rules: the candidates of the failure rules and the old rules (rules.py).
+10. worklog: closes the open "Quality weekly" task of today or before, adds the next one in 7 days, and adds the
    "Langfuse quarterly upgrade" task for the next quarter when none is open. The tasks belong to the notes
    repo, in the calendar of its org.
 Then one `weekly` row in the quality log: the state of each step and the numbers. The goal: 4 runs in a
@@ -177,6 +178,8 @@ def summary(day, states, facts, runs):
         todo.append("fix the failed steps: " + ", ".join(failed))
     if facts.get("notes_changed"):
         todo.append(f"read the {facts['notes_changed']} index notes that notes build wrote, then scrat publish")
+    if facts.get("retire_candidates"):
+        todo.append(f"decide {facts['retire_candidates']} notes that are likely outdated (skill scrat-fix-notes)")
     if facts.get("rule_candidates") or facts.get("old_rules"):
         todo.append(f"decide {facts.get('rule_candidates', 0)} failure rule candidates and {facts.get('old_rules', 0)} old "
                     "rules (scrat rules review)")

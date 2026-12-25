@@ -83,14 +83,20 @@ finish check (the agent logs the work before the reply ends). An org key names a
 - `scrat.toml` is in git: the same on each device. `scrat.local.toml` is for this device only: git ignores it.
 - `scrat init --yes` adds the rule `"github.com/<login>" = "personal"` to `[remotes]`: the GitHub repos of the
   user are traced in the org `personal`.
-- Ask the user about the other repos on this device:
-  - The repos of another owner, such as an employer: add `"github.com/<owner>" = "<org>"` to `[remotes]`, and a
-    table `[orgs.<org>]` with `calendar = "knowledge/tasks/<org>"`.
-  - The repos to leave out: `"github.com/<owner>" = "skip"`.
-  - All other repos: `unmatched = "personal"` in `scrat.local.toml`. With no rule, a repo is not traced.
 - `work_root` in `scrat.local.toml` is the folder that holds the source repos. `scrat init` sets the parent folder of
   the home. Ask the user for the folder of the source repos, and change it. A clone has no `scrat.local.toml`:
   make it with two lines, `work_root = "<folder>"` and `device = "<a short name for this device>"`.
+- `scrat org list` shows each GitHub owner with a checkout under `work_root`. Ask the user about each owner with "no
+  answer":
+  - Manage it: ask where its docs live, then run
+    `scrat org add <org> --owner <owner> --folder <folder> [--docs <GitHub owner>]`. With no `--docs`, the docs stay in
+    the repos of the org, and the home gets no notes of it. `--docs <GitHub owner>` keeps them in private
+    `<repo>-docs` repos of that account. For a GitHub Enterprise server, give `--host <host>`; with no `--owner`,
+    the org has the whole server. Leave `--folder` out when its repos are not in one folder.
+  - Do not care: `scrat org skip --owner <owner>`.
+  - Each command shows the change only. Show it to the user, then run it again with `--apply`.
+- All other repos: `unmatched = "personal"` in `scrat.local.toml`. With no rule, a repo is not traced.
+- Later, `/scrat-org-setup <org>` finds what the repos of an org miss: docs, rules for agents, and a map.
 
 Check: in a source repo folder of the user, `scrat tasks list` prints a line that names the
 org, such as `Other repos of personal: 0 open today, 0 overdue.` It does not print "No org for this folder".
@@ -114,7 +120,7 @@ scrat install
 ```
 
 This is a preview: it changes nothing. Show its lines to the user: the hooks and `SCRAT_HOME` for
-`~/.claude/settings.json`, the links of the skills (`scrat-worklog`, `scrat-docs`, `scrat-fix-notes`), and the
+`~/.claude/settings.json`, the links of the skills (`scrat-worklog`, `scrat-docs`, `scrat-fix-notes`, `scrat-org-setup`, `scrat-cross-repo`), and the
 recall rule for the global rules. When the user agrees, run:
 
 ```sh

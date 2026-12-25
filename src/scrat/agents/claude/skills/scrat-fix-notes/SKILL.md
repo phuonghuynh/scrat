@@ -1,6 +1,6 @@
 ---
 name: scrat-fix-notes
-description: Fix the memory notes that the recall report flags (Fix first list), at most 5 a round, and record each fix and the owner's decision. Use when the owner asks to fix flagged notes, or in the weekly quality round. Do not use for docs pages, new notes or notes that nothing flagged.
+description: Fix the memory notes that the recall report flags (Fix first list), and decide the notes that are likely outdated (retire plan): fix, trim, retire or keep. At most 5 a round, with the owner's decision on each. Use when the owner asks to fix flagged notes or to clean up outdated notes, or in the weekly quality round. Do not use for docs pages, new notes or notes that nothing flagged.
 ---
 
 # Fix flagged notes
@@ -11,7 +11,8 @@ This skill comes with scrat. An agent session fixes the notes; the owner reviews
 ## Rules
 - Fix at most 5 notes in one round. Start with the notes that have a `wrong` verdict, then `stale`, then a
   freshness finding only.
-- Change only the flagged note, a file under `knowledge/` of the notes repo. Never change code, docs pages or other
+- Change only the flagged note, a file under `knowledge/` of the notes repo (`scrat notes retire` also changes the
+  notes that link it). Never change code, docs pages or other
   notes in the same step.
 - Keep the change small and factual. Correct what the reason or the finding names, and nothing more.
 - No personal data, no secrets, no credential values. A link goes only to a repo or docs repo that the notes already
@@ -41,9 +42,17 @@ This skill comes with scrat. An agent session fixes the notes; the owner reviews
    - The owner changed the text first: `"<PATH>=edited"` after the owner's edit.
    - Rejected: restore the note (`git checkout -- knowledge/<PATH>`), then `"<PATH>=rejected"`. The note stays in
      "Fix first".
-7. After the round, run `scrat freshness` once, and `scrat recall-report` again: an accepted or edited fix takes
+7. When the round has room, run `scrat notes retire-plan` and take candidates from the top. Read each note and its
+   evidence, propose one action, and let the owner decide each note:
+   - fix: steps 3 to 6.
+   - trim: remove or rewrite the dead lines in place, show the diff, then `scrat hook fix "<PATH>=trimmed"`.
+   - retire: the whole note is outdated. `scrat notes retire <PATH> --reason "<why>"` shows the change; after the
+     owner's yes, run it again with `--apply`. It moves the note to `archive/`, takes its links out, and writes the
+     log row. A design hub note needs `--new-hub <PATH>`. `scrat notes restore <PATH>` brings a note back.
+   - keep: still true. `scrat hook fix "<PATH>=kept"`: the note leaves the plan until it or its evidence changes.
+8. After the round, run `scrat freshness` once, and `scrat recall-report` again: an accepted or edited fix takes
    its note off "Fix first". A freshness finding stays until the note passes the check.
-8. Log the round: `scrat tasks log "Fixed N flagged notes: ..."`.
+9. Log the round: `scrat tasks log "Fixed N flagged notes: ..."`.
 
 ## What the owner gets
 - One diff for each note, with its evidence, and a decision question.
