@@ -54,6 +54,15 @@ KNOWLEDGE = ROOT / "knowledge"
 MAP, LOCAL_MAP = config_paths(ROOT)
 
 
+def missing_home():
+    """Why the home cannot be used, or '' when it has its config. A moved or deleted home leaves an old SCRAT_HOME: an
+    install there writes hooks that point to a folder with no notes."""
+    if MAP.is_file():
+        return ""
+    return (f"No file {MAP}, so {ROOT} is not a scrat home. Give the right folder with --home or SCRAT_HOME, "
+            "or run `scrat init` to make one.")
+
+
 @dataclass
 class Project:
     top: Path            # git top level of the project (the outer repo for a nested docs repo)
@@ -76,11 +85,41 @@ def merge(base, top):
     return out
 
 
+def docs_rows(cfg):
+    """The config with each [docs] row as a path, and the GitHub repos of the rows in "docs_repos". A row is a path
+    under work_root, or { path = "...", repo = "OWNER/NAME" }. A row with no path is left out (scrat doctor names it)."""
+    table = cfg.get("docs")
+    if not isinstance(table, dict):
+        return cfg
+    paths, named = {}, {}
+    for key, row in table.items():
+        path, repo = (row.get("path"), row.get("repo")) if isinstance(row, dict) else (row, None)
+        if not isinstance(path, str) or not path:
+            continue
+        paths[key] = path
+        if isinstance(repo, str) and "/" in repo:
+            named[key] = repo
+    return {**cfg, "docs": paths, "docs_repos": named}
+
+
+def docs_repo(cfg, key, owner):
+    """OWNER/NAME of a [docs] key: the repo of its row, else the key under the given owner."""
+    return cfg.get("docs_repos", {}).get(key) or f"{owner}/{key}"
+
+
+def docs_key(cfg, owner, name):
+    """The [docs] key of a GitHub repo, or None. A row that names its repo matches owner and name; else the name."""
+    named = cfg.get("docs_repos", {})
+    want = f"{owner}/{name}".lower()
+    found = next((key for key, repo in named.items() if repo.lower() == want), None)
+    return found or (name if name in cfg.get("docs", {}) and name not in named else None)
+
+
 def load_maps():
     """(the merged map, the local map). The merged map is the shared map with the local map on top."""
     shared = tomllib.loads(MAP.read_text(encoding="utf-8")) if MAP.exists() else {}
     local = tomllib.loads(LOCAL_MAP.read_text(encoding="utf-8")) if LOCAL_MAP.exists() else {}
-    return merge(shared, local), local
+    return docs_rows(merge(shared, local)), docs_rows(local)
 
 
 def device_name(local):

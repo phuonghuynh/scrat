@@ -140,11 +140,12 @@ def note_roots(rel, text, repos):
         roots += [d for d in repos.docs.values() if d.is_dir() and d != source and d.is_relative_to(source)]
     for owner, name, page in GH_LINK.findall(text):
         page = urllib.parse.unquote(page)
-        if name in repos.docs:                                      # a docs repo of the [docs] table
-            root = repos.docs[name]
+        key = repo_map.docs_key(repos.cfg, owner, name)
+        if key:                                                     # a docs repo of the [docs] table
+            root = repos.docs[key]
             if root.is_dir():
                 roots.append(root)
-                pages.append((root, name, page))
+                pages.append((root, key, page))
                 if root.name == "docs" and (root.parent / ".git").exists():
                     roots.append(root.parent)                       # the source repo of a nested docs repo
         else:

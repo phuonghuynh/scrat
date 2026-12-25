@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tomllib
 
+from . import docs_home
+
 PARTS = ("tools", "config", "memory", "hooks")
 TOOLS = {"git": "https://git-scm.com/downloads", "uv": "https://docs.astral.sh/uv/getting-started/installation/",
          "gh": "https://cli.github.com/", "docker": "https://docs.docker.com/get-docker/",
@@ -39,6 +41,29 @@ def tools(which=shutil.which, run=subprocess.run, cfg=None):
     return rows
 
 
+def docs_config(*files):
+    """The [docs] rows and the [accounts] rows that scrat cannot use: a row for each problem, none when all are good."""
+    rows = []
+    for path in files:
+        try:
+            cfg = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue                                                # config() reports it
+        for key, row in (cfg.get("docs") or {}).items():
+            where, repo = (row.get("path"), row.get("repo")) if isinstance(row, dict) else (row, None)
+            if not isinstance(where, str) or not where or (repo is not None and not docs_home.REPO.fullmatch(str(repo))):
+                rows.append(("config", f"docs {key}", False,
+                             f'fix {path.name}: a path, or {{ path = "...", repo = "OWNER/NAME" }}'))
+        for org, table in (cfg.get("orgs") or {}).items():
+            value = table.get("docs") if isinstance(table, dict) else None
+            if value is not None and not (isinstance(value, str) and docs_home.OWNER.fullmatch(value)):
+                rows.append(("config", f"docs home {org}", False, f'fix {path.name}: docs = "repo" or a GitHub owner'))
+        for owner, login in (cfg.get("accounts") or {}).items():
+            if not isinstance(login, str) or not docs_home.OWNER.fullmatch(login):
+                rows.append(("config", f"account {owner}", False, f"fix {path.name}: OWNER = the gh login"))
+    return rows
+
+
 def config(home, shared, local):
     home = Path(home)
     rows = [("config", "home", home.is_dir(), str(home) if home.is_dir() else
@@ -57,6 +82,7 @@ def config(home, shared, local):
             rows.append(("config", path.name, True, "read"))
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
             rows.append(("config", path.name, False, f"fix the TOML: {error}"))
+    rows += docs_config(shared, local)
     notes = home / "knowledge"
     rows.append(("config", "notes folder", notes.is_dir(), "ok" if notes.is_dir() else "run: scrat memory up"))
     return rows

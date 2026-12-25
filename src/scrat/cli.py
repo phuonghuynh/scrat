@@ -84,6 +84,12 @@ def parser():
     links = commands.add_parser("check-links", help="check the links and decision records of docs repos (read only)")
     links.add_argument("folders", nargs="*", type=Path, help="docs folders (default: each repo of the [docs] table)")
 
+    docs = commands.add_parser("docs", help="get: print the docs folder of a repo, and clone it with gh when it is not "
+                               "on this device")
+    docs.add_argument("action", choices=["get"])
+    docs.add_argument("repo", nargs="?", help="a [docs] key, OWNER/NAME or a repo name (default: the current repo)")
+    docs.add_argument("--pull", action="store_true", help="update a docs checkout that is on this device (fast-forward only)")
+
     evaluated = commands.add_parser("eval", help="the search tests: eval/recall-cases.toml of the notes repo against "
                                     "bm_search in the memory container; Langfuse too with the [trace] credential")
     evaluated.add_argument("--note", default="", help="why this run: one line in eval/results.md")
@@ -155,6 +161,13 @@ def utf8_io():
             stream.reconfigure(encoding="utf-8")
 
 
+def need_home():
+    """Stop before a command reads or writes a folder that is not a scrat home."""
+    from . import repo_map
+    if (why := repo_map.missing_home()):
+        raise SystemExit(f"scrat: {why}")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     utf8_io()
@@ -162,6 +175,8 @@ def main(argv=None):
         top = parser().parse_args(split[0])
         if top.home:
             os.environ["SCRAT_HOME"] = str(top.home.expanduser().resolve())
+        if split[1] != "hook" and not {"-h", "--help"} & set(split[2]):      # the hooks work as before
+            need_home()
         if split[1] == "tasks":
             from . import tasks
             tasks.main(split[2])
@@ -204,6 +219,8 @@ def main(argv=None):
         return check_links.main(args.folders)
     from . import repo_map
     home = repo_map.ROOT
+    if not (args.command == "notes" and args.action == "check"):        # the pre-commit secret check reads no config
+        need_home()
     if args.command == "install":
         from . import install
         print("\n".join(install.run(home, repo_map.LOCAL_MAP, args.apply, args.replace, args.remove,
@@ -246,6 +263,10 @@ def main(argv=None):
     if args.command == "publish":
         from . import publish
         print("\n".join(publish.run(home, args.dry_run)))
+        return 0
+    if args.command == "docs":
+        from . import docs_home
+        print("\n".join(docs_home.get(cfg, args.repo, args.pull)))
         return 0
     if args.command == "freshness":
         from . import freshness

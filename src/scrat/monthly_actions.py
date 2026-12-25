@@ -18,6 +18,7 @@ import subprocess
 
 from . import designs
 from . import monthly
+from . import repo_map
 from . import todos
 from .worklog import GhError, MARKER
 
@@ -65,7 +66,7 @@ def on_hold_issue(cfg, org, owner, ref, gh):
     if not match:
         raise GhError(f"Give REPO#N, such as app#12, not '{ref}'")
     name = docs_name(cfg, org, match.group(1))
-    repo, number = f"{owner}/{name}", match.group(2)
+    repo, number = repo_map.docs_repo(cfg, name, owner), match.group(2)
     issue = json.loads(gh(["issue", "view", number, "-R", repo, "--json", "number,title,state,labels,comments"]))
     labels = {label.get("name") for label in issue.get("labels") or []}
     if monthly.LABEL not in labels:
@@ -182,7 +183,7 @@ def check_hold(cfg, org, owner, ref, today, gh):
         raise GhError(f"{path} is not a folder or a file")
     top = Path(git(board.parent, "rev-parse", "--show-toplevel").strip()).resolve()
     sha, rel = pushed_sha(path, top), path.resolve().relative_to(top).as_posix()
-    repo = f"{owner}/{name}"
+    repo = repo_map.docs_repo(cfg, name, owner)
     kind = "tree" if path.is_dir() else "blob"
     main = path / "proposal.md" if path.is_dir() else path
     goal = goal_text(main.read_text(encoding="utf-8")) if main.is_file() else ""

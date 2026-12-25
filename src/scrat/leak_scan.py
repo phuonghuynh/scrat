@@ -44,6 +44,12 @@ def words(cfg, devices=(), home="", email=""):
         found.update(key.split("/")[1:])                     # the owner of "host/owner"; a bare host is generic
     for key in cfg.get("docs", {}):
         found.update(_parts(key.removesuffix("-docs")))
+    for repo in cfg.get("docs_repos", {}).values():
+        found.update(_parts(repo.removesuffix("-docs")))
+    for owner, login in (cfg.get("accounts") or {}).items():
+        found.update([owner, str(login)])
+    found.update(org["docs"] for org in cfg.get("orgs", {}).values()
+                 if isinstance(org, dict) and isinstance(org.get("docs"), str) and org["docs"] != "repo")
     found.update(_parts(cfg.get("worklog", {}).get("repo", "")))
     secrets = cfg.get("secrets", {})
     for key in ("repo", "path", "source", "source_repo", "target"):

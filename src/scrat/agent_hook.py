@@ -29,6 +29,7 @@ from . import calendar_md as cal
 from . import creds_grants
 from . import daily
 from . import device_sync
+from . import docs_home
 from . import failures
 from . import finish
 from . import freshness
@@ -193,6 +194,7 @@ def start(data, today):
     memory, hubs = memory_part(project, shared, source)
     own_docs = records.docs_checkouts(project, shared)
     extra = [line for line in (freshness.start_line(project.key, hubs), records.start_line(project, shared),
+                               docs_home.start_line(shared, project, finish.cli("docs get")),
                                reviews.start_line(project, shared, own_docs, TASKS_CLI),
                                reviews.other_line(project, shared, own_docs),
                                *(todos.start_lines(project, TASKS_CLI) if project.org != "skip" else [])) if line]

@@ -201,6 +201,7 @@ class ActionsTest(unittest.TestCase):
         self.refused("behind GitHub", "hold", "app/202609010000-old")
 
     def test_cli_options(self):
+        (self.base / "none.toml").write_text("", encoding="utf-8")                # a home with no worklog
         env = {**os.environ, "SCRAT_MAP": str(self.base / "none.toml"), "SCRAT_LOCAL_MAP": str(self.base / "none2.toml")}
         run = lambda *args: subprocess.run([sys.executable, "-m", "scrat", "tasks", "--calendar", str(self.base), "--org",
                                             "test", "daily", *args], capture_output=True, text=True, env=env)
