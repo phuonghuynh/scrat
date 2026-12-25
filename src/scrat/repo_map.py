@@ -181,6 +181,13 @@ def index_note(project):
     return note if note.is_file() else None
 
 
+def private_rules(key):
+    """The developer's own rules file of a repo in the home (agents/repos/HOST/OWNER/REPO.md), or None. For a team that
+    does not want a CLAUDE.md in its repo."""
+    file = (ROOT / "agents" / "repos" / f"{key}.md").resolve()
+    return file if file.is_relative_to((ROOT / "agents" / "repos").resolve()) and file.is_file() else None
+
+
 def linked_notes(index):
     """Knowledge-relative paths of the Basic Memory notes that a repo index note links."""
     text = index.read_text(encoding="utf-8")

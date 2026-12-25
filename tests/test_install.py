@@ -127,7 +127,7 @@ class HookSetupTest(TempHome):
             self.assertTrue(hook_setup.ours({"command": command}), command)
         self.assertFalse(hook_setup.ours({"command": "other-tool hook start"}))
         plan = hook_setup.planned({}, self.notes, lambda n: "C:\\x\\Scripts\\scrat.EXE")
-        self.assertEqual(len(hook_setup.signature(plan)), 8)
+        self.assertEqual(len(hook_setup.signature(plan)), 9)
 
     def test_drift(self):
         local = self.notes / "scrat.local.toml"
@@ -233,6 +233,18 @@ class FakeGh:
         return subprocess.CompletedProcess(args, 0, "", "")
 
 
+class RecallRuleTest(unittest.TestCase):
+    def test_a_rule_in_the_words_of_the_user_is_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "CLAUDE.md"
+            self.assertFalse(install.has_rule(file))
+            for text, has in ((install.RULE, True),
+                              ("Before work, use `bm_read` on `repos/github.com/owner/repo/index.md`.\n", True),
+                              ("Use `bm_read` for notes.\n", False), ("See repos/github.com/owner/repo/index.md\n", False)):
+                file.write_text(text, encoding="utf-8")
+                self.assertEqual(install.has_rule(file), has, text)
+
+
 class InitTest(unittest.TestCase):
     def test_init_writes_commits_and_refuses_a_full_folder(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, GIT_ENV):
@@ -261,7 +273,8 @@ class InitTest(unittest.TestCase):
                                                                                  "USERPROFILE": tmp}):
             lines = init.init(None, False)
             self.assertTrue((Path(tmp) / ".scrat" / "scrat.toml").is_file())
-            self.assertEqual(lines[-1], "Next: scrat install (a preview), then scrat memory up --client claude")
+            self.assertEqual(lines[-1], "Next: scrat org list (your orgs), scrat install (a preview), then scrat memory up "
+                         "--client claude")
 
     def test_yes_makes_the_private_repo_dot_scrat_of_the_gh_login(self):
         gh = FakeGh()

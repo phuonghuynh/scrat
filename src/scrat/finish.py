@@ -205,18 +205,24 @@ def record_bash(session, command, response):
     return None
 
 
+def edited_path(data):
+    """The real path of the file of an edit tool call, or None."""
+    given = data.get("tool_input") or {}
+    raw = given.get("file_path") or given.get("notebook_path")
+    if data.get("tool_name") not in EDIT_TOOLS or not raw:
+        return None
+    path = Path(raw).expanduser()
+    return Path(os.path.realpath(path if path.is_absolute() else Path(data.get("cwd") or os.getcwd()) / path))
+
+
 def record(data, cfg):
     """PostToolUse. Returns the hook output, or None."""
     session, tool, given = data.get("session_id"), data.get("tool_name"), data.get("tool_input") or {}
     if not session:
         return None
     if tool in EDIT_TOOLS:
-        raw = given.get("file_path") or given.get("notebook_path")
-        if not raw:
-            return None
-        path = Path(raw).expanduser()
-        path = path if path.is_absolute() else Path(data.get("cwd") or os.getcwd()) / path
-        return record_edit(session, Path(os.path.realpath(path)), cfg)
+        path = edited_path(data)
+        return record_edit(session, path, cfg) if path else None
     if tool == "Bash":
         return record_bash(session, given.get("command") or "", data.get("tool_response"))
     return None

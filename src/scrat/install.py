@@ -92,6 +92,13 @@ def rule_targets(home, which=shutil.which):
     return targets
 
 
+def has_rule(file):
+    """True when the file has the recall rule: the text of scrat, or the user's own words with its two commands (the
+    tool and the path of the index note). A second copy would only cost context."""
+    text = file.read_text(encoding="utf-8") if file.is_file() else ""
+    return RULE.strip() in text or ("bm_read" in text and "repos/github.com/owner/repo/index.md" in text)
+
+
 def add_rule(file):
     file.parent.mkdir(parents=True, exist_ok=True)
     with file.open("a", encoding="utf-8") as out:
@@ -115,7 +122,7 @@ def run(home, local_map, apply=False, replace=False, remove=False, import_home=F
         lines += agent_files.remove(apply, agents=agents) if remove else agent_files.install(apply, replace, agents)
     if not remove:
         for file in rule_targets(home):
-            has = file.is_file() and RULE.strip() in file.read_text(encoding="utf-8")
+            has = has_rule(file)
             lines.append(f"recall rule {'keep' if has else 'add'}: {file}")
             if apply and not has:
                 add_rule(file)

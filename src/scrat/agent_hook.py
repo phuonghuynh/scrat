@@ -8,7 +8,7 @@ the guard refuses what an approved rule denies) and finish (Stop). From the 14th
 owner must decide (monthly.py). Start also gives one line with the notes of the repo that the last freshness check found
 (freshness.py), and one line with the decision records of its docs (records.py).
 Four tools run with Bash: `ack --reason "<why>"` (no task change is needed), `verdict "PATH=ok" ...` (the context
-trace: the PostToolUse hook of the command logs the verdicts), `fix "PATH=fixed|accepted|edited|rejected"` (the fix
+trace: the PostToolUse hook of the command logs the verdicts), `fix "PATH=fixed|accepted|edited|rejected|trimmed|kept"` (the fix
 of a flagged note and the owner's decision: the hook logs them to logs/quality/) and `clean [--days 7]`.
 
 Each hook reads the hook JSON on stdin. It reads files and runs local git only (no Docker, no network), and
@@ -26,6 +26,7 @@ from types import SimpleNamespace
 
 from . import agent_files
 from . import calendar_md as cal
+from . import claims
 from . import creds_grants
 from . import daily
 from . import device_sync
@@ -47,8 +48,9 @@ from . import worklog
 MEMORY_LIMIT = 2000      # characters of memory context
 TASK_LIMIT = 1000        # characters of task context
 PRECOMPACT_LIMIT = 1500
+RULES_LIMIT = 4000       # characters of the private rules file of the repo
 TASKS_CLI = finish.TASKS_CLI
-HOOKS = ("start", "precompact", "postcompact", "guard", "record", "failure", "finish")
+HOOKS = ("start", "precompact", "postcompact", "guard", "record", "failure", "finish", "end")
 TOOLS = ("ack", "verdict", "fix", "clean")
 
 
@@ -95,6 +97,20 @@ def memory_part(project, shared, source):
         lines.append("After this compaction: if the summary lists design changes that no hub note has, "
                      "update the docs, then the hub note, first.")
     return clip("\n".join(lines), MEMORY_LIMIT), [p for p, _ in hubs]
+
+
+def rules_part(project):
+    """The private rules of the repo (repo_map.private_rules), or ""."""
+    file = repo_map.private_rules(project.key)
+    if file is None:
+        return ""
+    try:
+        text = file.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return f"\n\nThe rules file of this repo cannot be read: {file}"
+    more = f"\nThe file is longer. Read all of it: {file}" if len(text) > RULES_LIMIT else ""
+    return f"\n\nThe owner's rules for this repo (private: do not copy them into the repo):\n{clip(text, RULES_LIMIT)}{more}" \
+        if text else ""
 
 
 def calendar_folder(project):
@@ -193,14 +209,14 @@ def start(data, today):
     reads.begin(data, project.key)
     memory, hubs = memory_part(project, shared, source)
     own_docs = records.docs_checkouts(project, shared)
-    extra = [line for line in (freshness.start_line(project.key, hubs), records.start_line(project, shared),
+    extra = [line for line in (claims.start_line(data.get("session_id"), project, shared), freshness.start_line(project.key, hubs), records.start_line(project, shared),
                                docs_home.start_line(shared, project, finish.cli("docs get")),
                                reviews.start_line(project, shared, own_docs, TASKS_CLI),
                                reviews.other_line(project, shared, own_docs),
                                *(todos.start_lines(project, TASKS_CLI) if project.org != "skip" else [])) if line]
     memory += "".join("\n" + line for line in extra)
     tasks, open_count = task_part(project, today, shared) if project.org != "skip" else ("", 0)
-    text = "Agent memory (scrat hooks):\n" + memory + ("\n\n" + tasks if tasks else "")
+    text = "Agent memory (scrat hooks):\n" + memory + rules_part(project) + ("\n\n" + tasks if tasks else "")
     try:                        # the daily ask of the org; files only
         ask = daily.start_lines(project, shared, today, source, TASKS_CLI) if project.org != "skip" else []
     except Exception as error:  # a bad state or board file never stops the start context
@@ -292,6 +308,12 @@ def record(data, today):
         except Exception as error:
             print(f"scrat hook record (fix): {type(error).__name__}: {error}", file=sys.stderr)
     out = finish.record(data, cfg) or hint
+    try:                        # the claim of the checkout; a warning when another session edits it too
+        path = finish.edited_path(data)
+        warning = claims.edit(data.get("session_id"), path, cfg) if path else None
+        out = out or (finish.post_context(warning) if warning else None)
+    except Exception as error:
+        print(f"scrat hook record (claims): {type(error).__name__}: {error}", file=sys.stderr)
     if out:
         print(json.dumps(out))
 
@@ -300,6 +322,10 @@ def failure(data, today):
     out = failures.failure(data, *repo_map.load_maps())
     if out:
         print(json.dumps(out))
+
+
+def end(data, today):
+    claims.end(data.get("session_id"))
 
 
 def stop(data, today):
@@ -364,7 +390,7 @@ def main(argv):
         data = json.loads(raw) if raw.strip() else {}
         today = date.fromisoformat(os.environ["SCRAT_TODAY"]) if os.environ.get("SCRAT_TODAY") else date.today()
         {"start": start, "precompact": precompact, "postcompact": postcompact, "guard": guard,
-         "record": record, "failure": failure, "finish": stop}[command](data, today)
+         "record": record, "failure": failure, "finish": stop, "end": end}[command](data, today)
     except Exception as error:  # a hook must never break the session
         print(f"scrat hook {command}: {type(error).__name__}: {error}", file=sys.stderr)
     return 0

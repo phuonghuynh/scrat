@@ -23,6 +23,7 @@ HOOK_EVENTS = {                                      # event: [(sub-command, mat
                     ("record", "Read|mcp__basic-memory__bm_read|mcp__basic-memory__bm_search", True)],  # context trace
     "PostToolUseFailure": [("failure", "Bash|PowerShell", False)],                    # the failure rules
     "Stop": [("finish", None, False)],
+    "SessionEnd": [("end", None, False)],                                             # the claim of the session ends
 }
 OLD_MARK = "hooks/agent_hook.py"
 ENV_KEY = "SCRAT_HOME"

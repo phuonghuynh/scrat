@@ -1,6 +1,6 @@
 """`scrat publish`: commit and push the notes and the logs of the notes repo. Standard library only.
 
-It stages only these files: the notes (knowledge/**/*.md), the logs (logs/**/*.jsonl) and the search test results
+It stages only these files: the notes (knowledge/**/*.md), the retired notes (archive/**/*.md), the logs (logs/**/*.jsonl) and the search test results
 (eval/results.md). It refuses:
 - an origin that is not the private GitHub repo that `gh repo view` reports (the notes never go to a public repo);
 - a branch that is not in step with its upstream (pull or push first, by hand).
@@ -10,7 +10,7 @@ import json
 import subprocess
 
 MESSAGE = "Sync the notes and the logs"
-SPECS = (":(glob)knowledge/**/*.md", ":(glob)logs/**/*.jsonl", "eval/results.md")
+SPECS = (":(glob)knowledge/**/*.md", ":(glob)logs/**/*.jsonl", ":(glob)archive/**/*.md", "eval/results.md")
 
 
 def git(home, *args, run=subprocess.run, **kwargs):
